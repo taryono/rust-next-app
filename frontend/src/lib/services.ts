@@ -166,3 +166,98 @@ export const listAuditLogs = (action = "", limit = 200) =>
   api
     .get<AuditLog[]>("/audit-logs", { params: { action, limit } })
     .then((r) => r.data);
+
+// ---------- Dashboard admin (ArsipKu) ----------
+export interface ActivityRow {
+  file_name: string;
+  user_name: string;
+  entity_type: string;
+  size_bytes: number | null;
+  created_at: string;
+}
+
+export interface ChartPoint {
+  label: string;
+  value: number;
+}
+
+export interface AdminDashboardData {
+  uploads_today: number;
+  total_files: number;
+  last_upload: ActivityRow | null;
+  deleted_this_week: number;
+  deleted_total: number;
+  last_delete: ActivityRow | null;
+  chart_harian: ChartPoint[];
+  chart_bulanan: ChartPoint[];
+  chart_tahunan: ChartPoint[];
+  top_uploaders: { name: string; uploads: number }[];
+  top_uploaders_scope: string;
+  extensions: { ext: string; count: number }[];
+  storage: { used_bytes: number; disk_total_bytes: number; disk_free_bytes: number };
+  recent_uploads: ActivityRow[];
+  recent_deletes: ActivityRow[];
+}
+
+export const getAdminDashboard = () =>
+  api.get<AdminDashboardData>("/admin/dashboard").then((r) => r.data);
+
+export interface AdminSettingsData {
+  max_upload_mb: number;
+  chunk_size_mb: number;
+  document_extensions: string[];
+  image_extensions: string[];
+  storage: { used_bytes: number; disk_total_bytes: number; disk_free_bytes: number };
+  total_users: number;
+}
+
+export const getAdminSettings = () =>
+  api.get<AdminSettingsData>("/admin/settings").then((r) => r.data);
+
+// ---------- Sampah (trash / soft delete) ----------
+export interface TrashItem {
+  kind: "document" | "photo";
+  id: string;
+  user_id: string;
+  owner_name: string | null;
+  title: string;
+  file_name: string;
+  file_path: string;
+  file_size: number;
+  deleted_at: string | null;
+}
+
+export const listTrash = () => api.get<TrashItem[]>("/trash").then((r) => r.data);
+
+export const restoreTrashItem = (kind: string, id: string) =>
+  api.post(`/trash/${kind}/${id}/restore`);
+
+export const purgeTrashItem = (kind: string, id: string) =>
+  api.delete(`/trash/${kind}/${id}`);
+
+// ---------- Helper tampilan ----------
+export function formatNumber(n: number): string {
+  return n.toLocaleString("id-ID");
+}
+
+/** "4 menit lalu", "2 jam lalu", "kemarin", dst. dari tanggal ISO server. */
+export function timeAgoId(iso: string): string {
+  const then = new Date(iso).getTime();
+  const diff = Date.now() - then;
+  const menit = Math.floor(diff / 60000);
+  if (menit < 1) return "baru saja";
+  if (menit < 60) return `${menit} menit lalu`;
+  const jam = Math.floor(menit / 60);
+  if (jam < 24) return `${jam} jam lalu`;
+  const hari = Math.floor(jam / 24);
+  if (hari === 1) return "kemarin";
+  if (hari < 30) return `${hari} hari lalu`;
+  return new Date(iso).toLocaleDateString("id-ID");
+}
+
+export function formatBytesBig(bytes: number): string {
+  if (bytes <= 0) return "0 GB";
+  const gb = bytes / 1024 / 1024 / 1024;
+  if (gb >= 1000) return `${(gb / 1024).toLocaleString("id-ID", { maximumFractionDigits: 2 })} TB`;
+  return `${gb.toLocaleString("id-ID", { maximumFractionDigits: gb < 10 ? 2 : 0 })} GB`;
+}

@@ -8,6 +8,7 @@ mod errors;
 mod files;
 mod handlers;
 mod models;
+mod trash;
 mod uploads;
 
 use actix_cors::Cors;
@@ -87,6 +88,21 @@ async fn main() -> std::io::Result<()> {
         "ALTER TABLE documents ADD COLUMN category VARCHAR(30) NOT NULL DEFAULT 'document'",
     )
     .await;
+    // Soft delete (sampah / trash) untuk pemulihan file
+    add_column_if_missing(
+        &pool,
+        "documents",
+        "deleted_at",
+        "ALTER TABLE documents ADD COLUMN deleted_at DATETIME NULL",
+    )
+    .await;
+    add_column_if_missing(
+        &pool,
+        "photos",
+        "deleted_at",
+        "ALTER TABLE photos ADD COLUMN deleted_at DATETIME NULL",
+    )
+    .await;
 
     // Promosikan email di SUPERADMIN_EMAILS menjadi superadmin saat startup.
     for email in &config.superadmin_emails {
@@ -125,7 +141,8 @@ async fn main() -> std::io::Result<()> {
                     .configure(handlers::routes)
                     .configure(crud::routes)
                     .configure(admin::routes)
-                    .configure(uploads::routes),
+                    .configure(uploads::routes)
+                    .configure(trash::routes),
             )
             // File unggahan disajikan statis di /uploads/*
             .service(actix_files::Files::new("/uploads", crud::UPLOAD_DIR))

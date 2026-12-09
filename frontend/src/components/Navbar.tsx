@@ -14,6 +14,9 @@ export default function Navbar() {
   // Navbar hanya tampil setelah login
   if (!token) return null;
 
+  // Halaman dashboard admin (desain ArsipKu) punya header sendiri
+  if (pathname === "/admin" || pathname === "/admin/settings") return null;
+
   const linkCls = (href: string) =>
     `nav-link${pathname === href || pathname.startsWith(href + "/") ? " active" : ""}`;
 
@@ -61,6 +64,18 @@ export default function Navbar() {
                 Galeri
               </Link>
             </li>
+            <li className="nav-item">
+              <Link className={linkCls("/trash")} href="/trash">
+                Sampah
+              </Link>
+            </li>
+            {(user?.role === "admin" || user?.role === "superadmin") && (
+              <li className="nav-item">
+                <Link className="nav-link" href="/admin">
+                  Dashboard Admin
+                </Link>
+              </li>
+            )}
             {user?.role === "superadmin" && (
               <>
                 <li className="nav-item">

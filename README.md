@@ -126,6 +126,11 @@ Endpoint (semua endpoint konten wajib JWT dan hanya mengakses data milik user se
 | GET    | /api/photos?album_id=     | Galeri: semua foto (bisa filter album) |
 | PUT    | /api/photos/{id}          | Ganti judul foto                    |
 | DELETE | /api/photos/{id}          | Hapus foto + file-nya               |
+| GET    | /api/admin/dashboard      | Data dashboard admin ArsipKu (admin & superadmin) |
+| GET    | /api/admin/settings       | Konfigurasi sistem aktif (admin & superadmin) |
+| GET    | /api/trash                | Daftar file di sampah (soft delete) |
+| POST   | /api/trash/{kind}/{id}/restore | Pulihkan file dari sampah      |
+| DELETE | /api/trash/{kind}/{id}    | Hapus permanen dari sampah          |
 | GET    | /api/admin/users          | Daftar semua user (superadmin)      |
 | PUT    | /api/admin/users/{id}/role | Ubah role user (superadmin)        |
 | DELETE | /api/admin/users/{id}     | Hapus user + datanya (superadmin)   |
@@ -140,7 +145,20 @@ File yang diunggah tersimpan di `backend/uploads/` dan bisa diakses di
 
 Halaman frontend: `/` (landing), `/login`, `/register`, `/dashboard`
 (menu card), `/documents`, `/albums`, `/albums/[id]` (isi album),
-`/gallery` (semua foto), `/admin/users` dan `/audit-logs` (khusus superadmin).
+`/gallery` (semua foto), `/trash` (sampah/pulihkan file), `/admin/users` dan
+`/audit-logs` (khusus superadmin).
+
+## Dashboard Admin (ArsipKu)
+
+Halaman `/admin` adalah dashboard admin dengan desain **ArsipKu** (Tailwind,
+Material Symbols, palet marun) untuk role admin & superadmin: kartu KPI unggahan
+terbaru dan penghapusan terakhir (klik untuk drawer detail yang bisa dicari),
+shortcut menu, grafik aktivitas upload (harian/bulanan/tahunan), kapasitas
+hardisk server (nyata dari filesystem), user paling banyak upload, dan distribusi
+dokumen per ekstensi — semuanya dari data asli via `GET /api/admin/dashboard`.
+Menu **Pengaturan** membuka `/admin/settings` (profil, kuota upload, ekstensi
+yang diizinkan). Penghapusan dokumen/foto bersifat **soft delete**: file masuk
+ke **Sampah** (`/trash`) dan bisa dipulihkan atau dihapus permanen.
 
 Contoh:
 

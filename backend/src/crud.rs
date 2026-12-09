@@ -132,18 +132,18 @@ fn validate_upload(file: &UploadedFile, config: &Config, kind: &str) -> AppResul
 
 pub async fn stats(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<HttpResponse> {
     let (documents, albums, photos) = if auth.can_view_all() {
-        let d: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents")
+        let d: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE deleted_at IS NULL")
             .fetch_one(pool.as_ref())
             .await?;
         let a: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM albums")
             .fetch_one(pool.as_ref())
             .await?;
-        let p: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM photos")
+        let p: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM photos WHERE deleted_at IS NULL")
             .fetch_one(pool.as_ref())
             .await?;
         (d, a, p)
     } else {
-        let d: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE user_id = ?")
+        let d: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE user_id = ? AND deleted_at IS NULL")
             .bind(&auth.id)
             .fetch_one(pool.as_ref())
             .await?;
@@ -151,7 +151,7 @@ pub async fn stats(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<Http
             .bind(&auth.id)
             .fetch_one(pool.as_ref())
             .await?;
-        let p: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM photos WHERE user_id = ?")
+        let p: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM photos WHERE user_id = ? AND deleted_at IS NULL")
             .bind(&auth.id)
             .fetch_one(pool.as_ref())
             .await?;
@@ -170,7 +170,7 @@ const DOC_SELECT: &str =
     "SELECT d.*, u.name AS owner_name FROM documents d JOIN users u ON u.id = d.user_id";
 
 pub(crate) async fn find_document(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Document> {
-    let doc: Option<Document> = sqlx::query_as(&format!("{DOC_SELECT} WHERE d.id = ?"))
+    let doc: Option<Document> = sqlx::query_as(&format!("{DOC_SELECT} WHERE d.id = ? AND d.deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(pool)
         .await?;
@@ -201,7 +201,7 @@ pub async fn list_documents(
     let like = format!("%{search}%");
     let docs: Vec<Document> = if auth.can_view_all() {
         sqlx::query_as(&format!(
-            "{DOC_SELECT} WHERE (d.title LIKE ? OR d.file_name LIKE ?) \
+            "{DOC_SELECT} WHERE d.deleted_at IS NULL AND (d.title LIKE ? OR d.file_name LIKE ?) \
              AND (? = '' OR d.category = ?) ORDER BY d.created_at DESC"
         ))
         .bind(&like)
@@ -212,7 +212,7 @@ pub async fn list_documents(
         .await?
     } else {
         sqlx::query_as(&format!(
-            "{DOC_SELECT} WHERE d.user_id = ? AND (d.title LIKE ? OR d.file_name LIKE ?) \
+            "{DOC_SELECT} WHERE d.deleted_at IS NULL AND d.user_id = ? AND (d.title LIKE ? OR d.file_name LIKE ?) \
              AND (? = '' OR d.category = ?) ORDER BY d.created_at DESC"
         ))
         .bind(&auth.id)
@@ -314,11 +314,11 @@ pub async fn delete_document(
 ) -> AppResult<HttpResponse> {
     let doc = find_document(&pool, &path, &auth).await?;
     require_modify(&auth, &doc.user_id)?;
-    sqlx::query("DELETE FROM documents WHERE id = ?")
+    sqlx::query("UPDATE documents SET deleted_at = NOW() WHERE id = ?")
         .bind(path.as_str())
         .execute(pool.as_ref())
         .await?;
-    remove_file(&doc.file_path);
+    // Soft delete: file tetap di disk agar bisa dipulihkan dari Sampah.
 
     log_action(
         pool.as_ref(),
@@ -340,7 +340,7 @@ pub async fn delete_document(
 // ================= ALBUMS =================
 
 const ALBUM_SELECT: &str = "SELECT a.id, a.user_id, u.name AS owner_name, a.name, a.description, \
-    (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id) AS photo_count, \
+    (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id AND p.deleted_at IS NULL) AS photo_count, \
     a.created_at, a.updated_at FROM albums a JOIN users u ON u.id = a.user_id";
 
 pub(crate) async fn find_album(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Album> {
@@ -470,7 +470,7 @@ pub async fn list_photos(
 ) -> AppResult<HttpResponse> {
     let _ = find_album(&pool, &path, &auth).await?;
     let photos: Vec<Photo> = sqlx::query_as(&format!(
-        "{PHOTO_SELECT} WHERE p.album_id = ? ORDER BY p.created_at DESC"
+        "{PHOTO_SELECT} WHERE p.album_id = ? AND p.deleted_at IS NULL ORDER BY p.created_at DESC"
     ))
     .bind(path.as_str())
     .fetch_all(pool.as_ref())
@@ -488,13 +488,13 @@ pub async fn list_all_photos(
                 FROM photos p JOIN albums a ON a.id = p.album_id JOIN users u ON u.id = p.user_id";
     let photos: Vec<PhotoWithAlbum> = match (auth.can_view_all(), album_id.is_empty()) {
         (true, true) => {
-            sqlx::query_as(&format!("{base} ORDER BY p.created_at DESC"))
+            sqlx::query_as(&format!("{base} WHERE p.deleted_at IS NULL ORDER BY p.created_at DESC"))
                 .fetch_all(pool.as_ref())
                 .await?
         }
         (true, false) => {
             sqlx::query_as(&format!(
-                "{base} WHERE p.album_id = ? ORDER BY p.created_at DESC"
+                "{base} WHERE p.deleted_at IS NULL AND p.album_id = ? ORDER BY p.created_at DESC"
             ))
             .bind(&album_id)
             .fetch_all(pool.as_ref())
@@ -502,7 +502,7 @@ pub async fn list_all_photos(
         }
         (false, true) => {
             sqlx::query_as(&format!(
-                "{base} WHERE p.user_id = ? ORDER BY p.created_at DESC"
+                "{base} WHERE p.deleted_at IS NULL AND p.user_id = ? ORDER BY p.created_at DESC"
             ))
             .bind(&auth.id)
             .fetch_all(pool.as_ref())
@@ -510,7 +510,7 @@ pub async fn list_all_photos(
         }
         (false, false) => {
             sqlx::query_as(&format!(
-                "{base} WHERE p.user_id = ? AND p.album_id = ? ORDER BY p.created_at DESC"
+                "{base} WHERE p.deleted_at IS NULL AND p.user_id = ? AND p.album_id = ? ORDER BY p.created_at DESC"
             ))
             .bind(&auth.id)
             .bind(&album_id)
@@ -570,7 +570,7 @@ pub async fn create_photo(
 }
 
 pub(crate) async fn find_photo(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Photo> {
-    let photo: Option<Photo> = sqlx::query_as(&format!("{PHOTO_SELECT} WHERE p.id = ?"))
+    let photo: Option<Photo> = sqlx::query_as(&format!("{PHOTO_SELECT} WHERE p.id = ? AND p.deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(pool)
         .await?;
@@ -605,11 +605,11 @@ pub async fn delete_photo(
 ) -> AppResult<HttpResponse> {
     let photo = find_photo(&pool, &path, &auth).await?;
     require_modify(&auth, &photo.user_id)?;
-    sqlx::query("DELETE FROM photos WHERE id = ?")
+    sqlx::query("UPDATE photos SET deleted_at = NOW() WHERE id = ?")
         .bind(path.as_str())
         .execute(pool.as_ref())
         .await?;
-    remove_file(&photo.file_path);
+    // Soft delete: file tetap di disk agar bisa dipulihkan dari Sampah.
 
     log_action(
         pool.as_ref(),
