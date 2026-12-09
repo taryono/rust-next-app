@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth";
 
 /**
- * Kerangka halaman admin sesuai desain ArsipKu (Tailwind + Material Symbols).
- * Tailwind Play CDN dimuat khusus untuk halaman admin dengan konfigurasi tema
- * yang sama persis dengan file desain; preflight dimatikan agar tidak
- * mengganggu halaman Bootstrap lain.
+ * Kerangka semua halaman sesuai desain ArsipKu (Tailwind + Material Symbols).
+ * Tailwind Play dimuat lokal dari /public dengan konfigurasi tema yang sama
+ * persis dengan file desain; preflight dimatikan agar reset Tailwind tidak
+ * mengganggu elemen dasar. Font juga disajikan lokal dari /public/fonts.
  */
 const TAILWIND_CONFIG = {
   corePlugins: { preflight: false },
@@ -112,21 +112,47 @@ function loadTailwind(): Promise<void> {
   return tailwindLoading;
 }
 
-export type ArsipKuNav = "dashboard" | "pengaturan";
+export type ArsipKuNav =
+  | "dashboard"
+  | "dokumen"
+  | "album"
+  | "galeri"
+  | "sampah"
+  | "admin"
+  | "aktivitas"
+  | "pengguna"
+  | "pengaturan";
 
-const NAV_ITEMS: { key: ArsipKuNav | "dokumen" | "aktivitas" | "pengguna"; label: string; href: string; superOnly?: boolean }[] = [
-  { key: "dashboard", label: "Dashboard", href: "/admin" },
-  { key: "dokumen", label: "Semua Dokumen", href: "/documents" },
-  { key: "aktivitas", label: "Log Aktivitas", href: "/audit-logs", superOnly: true },
-  { key: "pengguna", label: "Pengguna", href: "/admin/users", superOnly: true },
-  { key: "pengaturan", label: "Pengaturan", href: "/admin/settings" },
+type NavItem = {
+  key: ArsipKuNav;
+  label: string;
+  href: string;
+  minRole?: "admin" | "superadmin";
+};
+
+const NAV_ITEMS: NavItem[] = [
+  { key: "dashboard", label: "Dashboard", href: "/dashboard" },
+  { key: "dokumen", label: "Dokumen", href: "/documents" },
+  { key: "album", label: "Album", href: "/albums" },
+  { key: "galeri", label: "Galeri", href: "/gallery" },
+  { key: "sampah", label: "Sampah", href: "/trash" },
+  { key: "admin", label: "Admin", href: "/admin", minRole: "admin" },
+  { key: "aktivitas", label: "Log Aktivitas", href: "/audit-logs", minRole: "superadmin" },
+  { key: "pengguna", label: "Pengguna", href: "/admin/users", minRole: "superadmin" },
+  { key: "pengaturan", label: "Pengaturan", href: "/admin/settings", minRole: "admin" },
 ];
+
+function roleRank(role?: string) {
+  return role === "superadmin" ? 2 : role === "admin" ? 1 : 0;
+}
 
 export default function ArsipKuShell({
   active,
+  variant = "app",
   children,
 }: {
-  active: ArsipKuNav;
+  active?: ArsipKuNav;
+  variant?: "app" | "public";
   children: React.ReactNode;
 }) {
   const user = useAuthStore((s) => s.user);
@@ -147,12 +173,14 @@ export default function ArsipKuShell({
     .toUpperCase();
   const roleLabel =
     user?.role === "superadmin" ? "Super Admin" : user?.role === "admin" ? "Admin" : "User";
-  const items = NAV_ITEMS.filter((i) => !i.superOnly || user?.role === "superadmin");
+  const items = NAV_ITEMS.filter(
+    (i) => !i.minRole || roleRank(user?.role) >= roleRank(i.minRole)
+  );
 
   const navCls = (isActive: boolean) =>
     isActive
-      ? "px-3 py-2 rounded bg-light-surface-container text-light-primary font-label text-label-lg transition-colors duration-state-change"
-      : "px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-label text-label-lg transition-colors duration-state-change";
+      ? "px-3 py-2 rounded bg-light-surface-container text-light-primary font-label text-label-lg transition-colors duration-state-change whitespace-nowrap"
+      : "px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-label text-label-lg transition-colors duration-state-change whitespace-nowrap";
 
   return (
     <div className="arsipku min-h-screen flex flex-col bg-light-surface text-light-on-surface font-body antialiased">
@@ -171,13 +199,15 @@ export default function ArsipKuShell({
       <style>{`
         .arsipku .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; font-family:"Material Symbols Outlined"; font-weight:normal; font-style:normal; letter-spacing:normal; text-transform:none; word-wrap:normal; -webkit-font-smoothing:antialiased; }
         .arsipku h1, .arsipku h2, .arsipku h3, .arsipku p { margin: 0; }
+        .arsipku a { text-decoration: none; color: inherit; }
         .arsipku button { font-family: inherit; }
+        .arsipku input, .arsipku select, .arsipku textarea { font-family: inherit; }
       `}</style>
 
       <header className="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
         <div className="max-w-[1440px] mx-auto px-4 md:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-8">
-            <Link href="/admin" className="flex items-center gap-2.5 rounded">
+          <div className="flex items-center gap-6 min-w-0">
+            <Link href={variant === "app" ? "/dashboard" : "/"} className="flex items-center gap-2.5 rounded shrink-0">
               <div className="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">folder_managed</span>
               </div>
@@ -187,61 +217,77 @@ export default function ArsipKuShell({
               </div>
             </Link>
 
-            <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-1">
-              {items.map((i) => (
-                <Link key={i.key} href={i.href} aria-current={active === i.key ? "page" : undefined} className={navCls(active === i.key)}>
-                  {i.label}
-                </Link>
-              ))}
-            </nav>
+            {variant === "app" && (
+              <nav aria-label="Navigasi utama" className="hidden lg:flex items-center gap-0.5 overflow-x-auto">
+                {items.map((i) => (
+                  <Link key={i.key} href={i.href} aria-current={active === i.key ? "page" : undefined} className={navCls(active === i.key)}>
+                    {i.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <Link
-              href="/documents"
-              className="hidden sm:inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change"
-            >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>
-              <span className="font-label text-label-lg">Unggah Dokumen</span>
-            </Link>
+          {variant === "app" ? (
+            <div className="flex items-center gap-3 shrink-0">
+              <Link
+                href="/documents"
+                className="hidden sm:inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>
+                <span className="font-label text-label-lg">Unggah Dokumen</span>
+              </Link>
 
-            <div className="hidden sm:flex items-center gap-2.5 pl-3 border-l border-light-outline-variant">
-              <div className="w-8 h-8 rounded-full bg-light-surface-container-high text-light-primary flex items-center justify-center font-headline text-label-lg">
-                {initials}
+              <div className="hidden sm:flex items-center gap-2.5 pl-3 border-l border-light-outline-variant">
+                <div className="w-8 h-8 rounded-full bg-light-surface-container-high text-light-primary flex items-center justify-center font-headline text-label-lg">
+                  {initials}
+                </div>
+                <div className="hidden xl:flex flex-col">
+                  <span className="font-label text-label-lg text-light-on-surface leading-none">{user?.name}</span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant leading-tight">{roleLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  title="Keluar"
+                  onClick={() => {
+                    logout();
+                    router.push("/login");
+                  }}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+                </button>
               </div>
-              <div className="hidden lg:flex flex-col">
-                <span className="font-label text-label-lg text-light-on-surface leading-none">{user?.name}</span>
-                <span className="font-body text-body-sm text-light-on-surface-variant leading-tight">{roleLabel}</span>
-              </div>
+
               <button
                 type="button"
-                title="Keluar"
-                onClick={() => {
-                  logout();
-                  router.push("/login");
-                }}
-                className="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change"
+                aria-label="Buka menu navigasi"
+                aria-expanded={mobileOpen}
+                onClick={() => setMobileOpen((v) => !v)}
+                className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change"
               >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  {mobileOpen ? "close" : "menu"}
+                </span>
               </button>
             </div>
-
-            <button
-              type="button"
-              aria-label="Buka menu navigasi"
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen((v) => !v)}
-              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change"
-            >
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                {mobileOpen ? "close" : "menu"}
-              </span>
-            </button>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2 shrink-0">
+              <Link href="/login" className={navCls(false)}>
+                Masuk
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex items-center justify-center px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change font-label text-label-lg"
+              >
+                Daftar Gratis
+              </Link>
+            </div>
+          )}
         </div>
 
-        {mobileOpen && (
-          <nav aria-label="Navigasi mobile" className="md:hidden border-t border-light-outline-variant bg-light-surface-container-lowest px-4 py-3">
+        {variant === "app" && mobileOpen && (
+          <nav aria-label="Navigasi mobile" className="lg:hidden border-t border-light-outline-variant bg-light-surface-container-lowest px-4 py-3">
             <div className="flex flex-col gap-1">
               {items.map((i) => (
                 <Link
@@ -273,7 +319,7 @@ export default function ArsipKuShell({
           children
         ) : (
           <div className="flex items-center justify-center py-24">
-            <span className="font-body text-body-md text-light-on-surface-variant">Memuat dashboard…</span>
+            <span className="font-body text-body-md text-light-on-surface-variant">Memuat…</span>
           </div>
         )}
       </main>

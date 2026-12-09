@@ -1,6 +1,7 @@
 "use client";
 
 import AuthGuard from "@/components/AuthGuard";
+import ArsipKuShell, { MsIcon } from "@/components/ArsipKuShell";
 import { useAuthStore } from "@/store/auth";
 
 /** Halaman khusus superadmin (manajemen user & log audit). */
@@ -10,12 +11,12 @@ export default function SuperadminGuard({ children }: { children: React.ReactNod
   return (
     <AuthGuard>
       {user && user.role !== "superadmin" ? (
-        <main className="container py-5">
-          <div className="alert alert-warning">
-            <i className="bi bi-shield-lock me-2"></i>
+        <ArsipKuShell>
+          <div className="rounded border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface flex items-center gap-2">
+            <MsIcon name="shield_lock" size={20} className="text-light-primary" />
             Halaman ini hanya untuk superadmin.
           </div>
-        </main>
+        </ArsipKuShell>
       ) : (
         children
       )}

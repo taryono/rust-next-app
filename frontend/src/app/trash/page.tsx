@@ -2,6 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
+import ArsipKuShell, { MsIcon } from "@/components/ArsipKuShell";
+import {
+  ErrorAlert,
+  PageHeader,
+  SuccessAlert,
+  cardCls,
+  iconBtnCls,
+  tdCls,
+  thCls,
+} from "@/components/arsipku-ui";
 import { fileUrl } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 import {
@@ -55,94 +65,86 @@ function TrashContent() {
   }
 
   return (
-    <main className="container py-4">
-      <h1 className="h3 mb-1">
-        <i className="bi bi-trash3 me-2"></i>Sampah
-      </h1>
-      <p className="text-muted">
-        Dokumen dan foto yang dihapus masuk ke sini terlebih dahulu. Pulihkan bila masih
-        dibutuhkan, atau hapus permanen untuk membebaskan disk.
-      </p>
+    <ArsipKuShell active="sampah">
+      <PageHeader
+        title="Sampah"
+        subtitle="Dokumen dan foto yang dihapus masuk ke sini terlebih dahulu. Pulihkan bila masih dibutuhkan, atau hapus permanen untuk membebaskan disk."
+        icon="delete"
+      />
 
-      {error && (
-        <div className="alert alert-danger alert-dismissible" role="alert">
-          {error}
-          <button type="button" className="btn-close" onClick={() => setError(null)}></button>
-        </div>
-      )}
-      {notice && (
-        <div className="alert alert-success alert-dismissible" role="alert">
-          {notice}
-          <button type="button" className="btn-close" onClick={() => setNotice(null)}></button>
-        </div>
-      )}
+      {error && <ErrorAlert message={error} onClose={() => setError(null)} />}
+      {notice && <SuccessAlert message={notice} onClose={() => setNotice(null)} />}
 
-      <div className="card">
-        <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0">
-            <thead className="table-light">
+      <section className={`${cardCls} overflow-hidden`}>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
               <tr>
-                <th>File</th>
-                <th>Jenis</th>
-                {showOwner && <th>Pemilik</th>}
-                <th>Ukuran</th>
-                <th>Dihapus</th>
-                <th className="text-end">Aksi</th>
+                <th className={thCls}>File</th>
+                <th className={thCls}>Jenis</th>
+                {showOwner && <th className={thCls}>Pemilik</th>}
+                <th className={thCls}>Ukuran</th>
+                <th className={thCls}>Dihapus</th>
+                <th className={`${thCls} text-right`}>Aksi</th>
               </tr>
             </thead>
             <tbody>
               {items.length === 0 && (
                 <tr>
-                  <td colSpan={showOwner ? 6 : 5} className="text-center text-muted py-4">
+                  <td colSpan={showOwner ? 6 : 5} className="px-4 py-10 text-center font-body text-body-md text-light-on-surface-variant">
                     Sampah kosong. Belum ada file yang dihapus.
                   </td>
                 </tr>
               )}
               {items.map((item) => (
-                <tr key={`${item.kind}-${item.id}`}>
-                  <td>
-                    <div className="fw-semibold">
-                      <i className={`bi ${item.kind === "photo" ? "bi-file-image" : categoryIcon("document")} me-2 text-primary`}></i>
+                <tr key={`${item.kind}-${item.id}`} className="border-b border-light-outline-variant/60 hover:bg-light-surface-container-low transition-colors duration-state-change">
+                  <td className={tdCls}>
+                    <div className="font-label text-label-lg flex items-center gap-2">
+                      <MsIcon
+                        name={item.kind === "photo" ? "image" : categoryIcon("document")}
+                        size={20}
+                        className="text-light-primary shrink-0"
+                      />
                       {item.title || item.file_name}
                     </div>
-                    <div className="text-muted small">{item.file_name}</div>
+                    <div className="font-mono text-mono-sm text-light-on-surface-variant mt-0.5">{item.file_name}</div>
                   </td>
-                  <td>
-                    <span className={`badge ${item.kind === "photo" ? "bg-info text-dark" : "bg-secondary"}`}>
+                  <td className={tdCls}>
+                    <span
+                      className={`px-2.5 py-1 rounded-full font-label text-label-sm ${
+                        item.kind === "photo"
+                          ? "bg-light-tertiary text-light-on-tertiary"
+                          : "bg-light-surface-container-high text-light-on-surface"
+                      }`}
+                    >
                       {item.kind === "photo" ? "Foto" : "Dokumen"}
                     </span>
                   </td>
-                  {showOwner && <td>{item.owner_name ?? "-"}</td>}
-                  <td>{formatBytes(item.file_size)}</td>
-                  <td>
-                    {item.deleted_at
-                      ? new Date(item.deleted_at).toLocaleString("id-ID")
-                      : "-"}
+                  {showOwner && <td className={tdCls}>{item.owner_name ?? "-"}</td>}
+                  <td className={tdCls}>{formatBytes(item.file_size)}</td>
+                  <td className={tdCls}>
+                    {item.deleted_at ? new Date(item.deleted_at).toLocaleString("id-ID") : "-"}
                   </td>
-                  <td className="text-end">
-                    <div className="btn-group">
-                      <a
-                        className="btn btn-sm btn-outline-secondary"
-                        href={fileUrl(item.file_path)}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="Lihat file"
-                      >
-                        <i className="bi bi-eye"></i>
+                  <td className={`${tdCls} text-right`}>
+                    <div className="inline-flex gap-1.5">
+                      <a className={iconBtnCls} href={fileUrl(item.file_path)} target="_blank" rel="noreferrer" title="Lihat file">
+                        <MsIcon name="visibility" size={17} />
                       </a>
                       <button
-                        className="btn btn-sm btn-outline-success"
+                        type="button"
+                        className={`${iconBtnCls} hover:!bg-light-tertiary hover:!text-light-on-tertiary hover:!border-light-tertiary`}
                         onClick={() => onRestore(item)}
                         title="Pulihkan"
                       >
-                        <i className="bi bi-arrow-counterclockwise"></i>
+                        <MsIcon name="restore_from_trash" size={17} />
                       </button>
                       <button
-                        className="btn btn-sm btn-outline-danger"
+                        type="button"
+                        className={`${iconBtnCls} hover:!bg-light-error-container hover:!text-light-error hover:!border-light-error`}
                         onClick={() => onPurge(item)}
                         title="Hapus permanen"
                       >
-                        <i className="bi bi-trash-fill"></i>
+                        <MsIcon name="delete_forever" size={17} />
                       </button>
                     </div>
                   </td>
@@ -151,8 +153,8 @@ function TrashContent() {
             </tbody>
           </table>
         </div>
-      </div>
-    </main>
+      </section>
+    </ArsipKuShell>
   );
 }
 

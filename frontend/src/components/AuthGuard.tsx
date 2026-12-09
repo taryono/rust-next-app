@@ -31,9 +31,13 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (!ready || !token) {
     return (
-      <main className="container py-5 text-center">
-        <div className="spinner-border text-primary" role="status"></div>
-        <p className="text-muted mt-2">Memuat…</p>
+      <main style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "5rem 1rem", gap: "0.75rem", fontFamily: "system-ui, sans-serif" }}>
+        <span
+          style={{ display: "inline-block", width: 32, height: 32, borderRadius: "50%", border: "3px solid #FFE9EA", borderTopColor: "#780026", animation: "arsipku-spin 0.8s linear infinite" }}
+          role="status"
+        />
+        <style>{`@keyframes arsipku-spin { to { transform: rotate(360deg); } }`}</style>
+        <p style={{ color: "#594143", margin: 0 }}>Memuat…</p>
       </main>
     );
   }

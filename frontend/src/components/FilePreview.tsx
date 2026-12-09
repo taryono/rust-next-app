@@ -1,5 +1,6 @@
 "use client";
 
+import { MsIcon } from "@/components/ArsipKuShell";
 import { fileUrl } from "@/lib/api";
 import { categoryIcon, formatBytes } from "@/lib/services";
 
@@ -18,39 +19,56 @@ export default function FilePreview({ filePath, fileName, category, fileSize, ti
   const cat = category ?? "";
 
   return (
-    <div className="card border-success mb-4">
-      <div className="card-header bg-success text-white d-flex align-items-center gap-2 py-2">
-        <i className="bi bi-check-circle-fill"></i>
-        <span className="fw-semibold">Upload berhasil</span>
-        <span className="ms-auto small text-truncate">{fileName}</span>
+    <div className="bg-light-surface-container-lowest border border-light-tertiary rounded overflow-hidden">
+      <div className="bg-light-tertiary text-light-on-tertiary px-4 py-2.5 flex items-center gap-2">
+        <MsIcon name="check_circle" size={20} />
+        <span className="font-label text-label-lg">Upload berhasil</span>
+        <span className="ml-auto font-mono text-mono-sm truncate">{fileName}</span>
       </div>
-      <div className="card-body">
+      <div className="p-4">
         {cat === "image" ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt={title ?? fileName} className="img-fluid rounded border" />
+          <img src={url} alt={title ?? fileName} className="max-w-full rounded border border-light-outline-variant" />
         ) : cat === "video" ? (
-          <video src={url} controls className="w-100 rounded border" />
+          <video src={url} controls className="w-full rounded border border-light-outline-variant" />
         ) : cat === "audio" ? (
-          <audio src={url} controls className="w-100" />
+          <audio src={url} controls className="w-full" />
         ) : ext === "pdf" ? (
-          <iframe src={url} title={title ?? fileName} className="w-100 border rounded" style={{ height: 420 }} />
+          <iframe src={url} title={title ?? fileName} className="w-full border border-light-outline-variant rounded" style={{ height: 420 }} />
         ) : (
-          <div className="text-center py-4">
-            <i className={`bi ${categoryIcon(cat)} display-1 text-primary`}></i>
-            <div className="fw-semibold mt-2">{title ?? fileName}</div>
-            <div className="text-muted small">{fileName}</div>
+          <div className="text-center py-6 flex flex-col items-center gap-2">
+            <MsIcon name={categoryIcon(cat)} size={56} className="text-light-primary" />
+            <div className="font-label text-label-lg text-light-on-surface">{title ?? fileName}</div>
+            <div className="font-body text-body-sm text-light-on-surface-variant">{fileName}</div>
           </div>
         )}
-        <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
+        <div className="flex flex-wrap items-center gap-2 mt-4">
           {fileSize !== undefined && (
-            <span className="badge bg-secondary">{formatBytes(fileSize)}</span>
+            <span className="px-2.5 py-1 rounded-full bg-light-surface-container font-mono text-mono-sm text-light-on-surface">
+              {formatBytes(fileSize)}
+            </span>
           )}
-          {cat && <span className="badge bg-info text-dark">{cat}</span>}
-          <a href={url} target="_blank" rel="noreferrer" className="btn btn-sm btn-outline-primary ms-auto">
-            <i className="bi bi-box-arrow-up-right me-1"></i>Buka
+          {cat && (
+            <span className="px-2.5 py-1 rounded-full bg-light-surface-container font-label text-label-sm text-light-on-surface">
+              {cat}
+            </span>
+          )}
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-primary text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change font-label text-label-sm"
+          >
+            <MsIcon name="open_in_new" size={16} />
+            Buka
           </a>
-          <a href={url} download={fileName} className="btn btn-sm btn-primary">
-            <i className="bi bi-download me-1"></i>Download
+          <a
+            href={url}
+            download={fileName}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change font-label text-label-sm"
+          >
+            <MsIcon name="download" size={16} />
+            Download
           </a>
         </div>
       </div>

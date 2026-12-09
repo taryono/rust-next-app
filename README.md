@@ -3,7 +3,7 @@
 Aplikasi manajemen dokumen, album, dan galeri berbasis role (superadmin / admin / user):
 
 - **Backend** — Rust, Actix Web, MySQL (sqlx), autentikasi JWT + hashing password Argon2, upload file (multipart) disajikan dari `/uploads`
-- **Frontend** — Next.js (App Router, TypeScript) dengan **Bootstrap 5** + Bootstrap Icons, axios, zustand (auth store persisten)
+- **Frontend** — Next.js (App Router, TypeScript) dengan desain **ArsipKu** (Tailwind + Material Symbols, tema marun — header/top menu yang sama di semua halaman), axios, zustand (auth store persisten)
 
 Akses dibatasi berdasarkan role: user biasa hanya mengakses datanya sendiri,
 admin bisa melihat data semua user, superadmin mengelola semuanya.

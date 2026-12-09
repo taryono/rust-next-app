@@ -2,6 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import SuperadminGuard from "@/components/SuperadminGuard";
+import ArsipKuShell from "@/components/ArsipKuShell";
+import {
+  ErrorAlert,
+  PageHeader,
+  cardCls,
+  inputCls,
+  tdCls,
+  thCls,
+} from "@/components/arsipku-ui";
 import { apiError, listAuditLogs, type AuditLog } from "@/lib/services";
 
 const ACTION_FILTERS = [
@@ -17,9 +26,22 @@ const ACTION_FILTERS = [
 
 function actionBadge(action: string) {
   if (action.includes("upload"))
-    return <span className="badge bg-success">{action}</span>;
-  if (action.includes("delete")) return <span className="badge bg-danger">{action}</span>;
-  return <span className="badge bg-info text-dark">{action}</span>;
+    return (
+      <span className="px-2.5 py-1 rounded-full bg-light-tertiary text-light-on-tertiary font-mono text-mono-sm whitespace-nowrap">
+        {action}
+      </span>
+    );
+  if (action.includes("delete") || action.includes("purge"))
+    return (
+      <span className="px-2.5 py-1 rounded-full bg-light-error text-light-on-error font-mono text-mono-sm whitespace-nowrap">
+        {action}
+      </span>
+    );
+  return (
+    <span className="px-2.5 py-1 rounded-full bg-light-surface-container-high text-light-on-surface font-mono text-mono-sm whitespace-nowrap">
+      {action}
+    </span>
+  );
 }
 
 function AuditContent() {
@@ -40,81 +62,72 @@ function AuditContent() {
   }, [load]);
 
   return (
-    <main className="container py-4">
-      <h1 className="h3 mb-3">
-        <i className="bi bi-journal-text me-2"></i>Log Audit
-      </h1>
-      <p className="text-muted">
-        Semua proses upload dan penghapusan dokumen, foto, dan album tercatat di sini
-        untuk kebutuhan audit.
-      </p>
+    <ArsipKuShell active="aktivitas">
+      <PageHeader
+        title="Log Audit"
+        subtitle="Semua proses upload dan penghapusan dokumen, foto, dan album tercatat di sini untuk kebutuhan audit."
+        icon="receipt_long"
+      />
 
-      {error && (
-        <div className="alert alert-danger alert-dismissible" role="alert">
-          {error}
-          <button type="button" className="btn-close" onClick={() => setError(null)}></button>
-        </div>
-      )}
+      {error && <ErrorAlert message={error} onClose={() => setError(null)} />}
 
-      <div className="row mb-3">
-        <div className="col-md-4">
-          <select
-            className="form-select"
-            value={action}
-            onChange={(e) => {
-              setAction(e.target.value);
-              load(e.target.value);
-            }}
-          >
-            {ACTION_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="max-w-xs">
+        <select
+          className={inputCls}
+          value={action}
+          onChange={(e) => {
+            setAction(e.target.value);
+            load(e.target.value);
+          }}
+        >
+          {ACTION_FILTERS.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </select>
       </div>
 
-      <div className="card">
-        <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0">
-            <thead className="table-light">
+      <section className={`${cardCls} overflow-hidden`}>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
               <tr>
-                <th>Waktu</th>
-                <th>User</th>
-                <th>Aksi</th>
-                <th>Entitas</th>
-                <th>Detail</th>
+                <th className={thCls}>Waktu</th>
+                <th className={thCls}>User</th>
+                <th className={thCls}>Aksi</th>
+                <th className={thCls}>Entitas</th>
+                <th className={thCls}>Detail</th>
               </tr>
             </thead>
             <tbody>
               {logs.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="text-center text-muted py-4">
+                  <td colSpan={5} className="px-4 py-10 text-center font-body text-body-md text-light-on-surface-variant">
                     Belum ada log tercatat.
                   </td>
                 </tr>
               )}
               {logs.map((l) => (
-                <tr key={l.id}>
-                  <td className="text-nowrap">
+                <tr key={l.id} className="border-b border-light-outline-variant/60 hover:bg-light-surface-container-low transition-colors duration-state-change">
+                  <td className={`${tdCls} whitespace-nowrap`}>
                     {new Date(l.created_at).toLocaleString("id-ID")}
                   </td>
-                  <td>{l.user_email}</td>
-                  <td>{actionBadge(l.action)}</td>
-                  <td>
-                    <span className="text-muted small">{l.entity_type}</span>
+                  <td className={tdCls}>{l.user_email}</td>
+                  <td className={tdCls}>{actionBadge(l.action)}</td>
+                  <td className={tdCls}>
+                    <span className="font-body text-body-sm text-light-on-surface-variant">{l.entity_type}</span>
                     <br />
                     {l.entity_name}
                   </td>
-                  <td className="small text-muted">{l.details ?? "-"}</td>
+                  <td className={`${tdCls} text-light-on-surface-variant`}>{l.details ?? "-"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
-    </main>
+      </section>
+    </ArsipKuShell>
   );
 }
 

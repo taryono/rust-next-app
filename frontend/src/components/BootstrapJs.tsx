@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
-
-/** Muat JavaScript Bootstrap (untuk dropdown, collapse navbar, modal, dll). */
+/**
+ * Bootstrap tidak lagi dipakai — seluruh UI memakai desain ArsipKu
+ * (Tailwind, lihat components/ArsipKuShell.tsx). Stub kosong.
+ */
 export default function BootstrapJs() {
-  useEffect(() => {
-    // @ts-expect-error - modul bootstrap tidak punya tipe bawaan
-    import("bootstrap/dist/js/bootstrap.bundle.min.js");
-  }, []);
   return null;
 }

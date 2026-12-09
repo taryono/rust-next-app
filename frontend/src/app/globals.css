@@ -1,24 +1,9 @@
-/* Bootstrap 5 adalah framework UI utama project ini (diimpor di layout.tsx).
-   File ini hanya untuk penyesuaian kecil di luar Bootstrap. */
+/* Semua halaman memakai desain ArsipKu (Tailwind Play lokal + tema di
+   components/ArsipKuShell.tsx). File ini hanya berisi penyesuaian dasar. */
 
+html,
 body {
-  background-color: #f8f9fa;
-}
-
-.card-menu {
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-  text-decoration: none;
-  color: inherit;
-}
-
-.card-menu:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12);
-  color: inherit;
-}
-
-.gallery-img {
-  height: 200px;
-  object-fit: cover;
-  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #fff8f7;
 }

@@ -194,7 +194,7 @@ function DashboardContent() {
 
   if (user && user.role === "user") {
     return (
-      <ArsipKuShell active="dashboard">
+      <ArsipKuShell active="admin">
         <div className="rounded border border-light-outline-variant bg-light-surface-container-lowest p-6 font-body text-body-md text-light-on-surface">
           Dashboard admin hanya untuk role admin dan superadmin. Kamu masuk sebagai user biasa —
           gunakan <Link href="/dashboard" className="text-light-primary font-label">dashboard utama</Link>.
@@ -235,7 +235,7 @@ function DashboardContent() {
   ];
 
   return (
-    <ArsipKuShell active="dashboard">
+    <ArsipKuShell active="admin">
       {error && (
         <div className="rounded border border-light-error bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-md">
           Gagal memuat data dashboard: {error}
