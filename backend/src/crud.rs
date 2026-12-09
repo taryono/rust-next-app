@@ -113,14 +113,14 @@ fn validate_upload(file: &UploadedFile, config: &Config, kind: &str) -> AppResul
     };
     if !ok {
         remove_file(&file.saved_path);
-        return Err(AppError::BadRequest(format!(
+        return Err(AppError::UnsupportedFileType(format!(
             "Tipe file tidak didukung: {}",
             file.original_name
         )));
     }
     if file.size > config.max_upload_mb * 1024 * 1024 {
         remove_file(&file.saved_path);
-        return Err(AppError::BadRequest(format!(
+        return Err(AppError::PayloadTooLarge(format!(
             "Ukuran file melebihi batas {} MB",
             config.max_upload_mb
         )));
@@ -169,7 +169,7 @@ pub async fn stats(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<Http
 const DOC_SELECT: &str =
     "SELECT d.*, u.name AS owner_name FROM documents d JOIN users u ON u.id = d.user_id";
 
-async fn find_document(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Document> {
+pub(crate) async fn find_document(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Document> {
     let doc: Option<Document> = sqlx::query_as(&format!("{DOC_SELECT} WHERE d.id = ?"))
         .bind(id)
         .fetch_optional(pool)
@@ -343,7 +343,7 @@ const ALBUM_SELECT: &str = "SELECT a.id, a.user_id, u.name AS owner_name, a.name
     (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id) AS photo_count, \
     a.created_at, a.updated_at FROM albums a JOIN users u ON u.id = a.user_id";
 
-async fn find_album(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Album> {
+pub(crate) async fn find_album(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Album> {
     let album: Option<Album> = sqlx::query_as(&format!("{ALBUM_SELECT} WHERE a.id = ?"))
         .bind(id)
         .fetch_optional(pool)
@@ -569,7 +569,7 @@ pub async fn create_photo(
     Ok(HttpResponse::Created().json(photo))
 }
 
-async fn find_photo(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Photo> {
+pub(crate) async fn find_photo(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Photo> {
     let photo: Option<Photo> = sqlx::query_as(&format!("{PHOTO_SELECT} WHERE p.id = ?"))
         .bind(id)
         .fetch_optional(pool)

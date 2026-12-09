@@ -34,6 +34,22 @@ Alternatifnya, isi `SUPERADMIN_EMAILS` di `backend/.env` — akun dengan email i
 dipromosikan saat startup & login. Superadmin mengubah role user lain dari halaman
 **Pengguna**; perubahan role berlaku setelah user tersebut login ulang.
 
+## Upload Chunked & Error Handling
+
+Upload dari UI berjalan **per potongan (chunk) 2 MB** agar file besar tidak berat dan
+tidak mudah gagal: `init` (server mengecek ekstensi yang diizinkan dan kapasitas
+maksimal `MAX_UPLOAD_MB`) → chunk dikirim berurutan satu per satu → `complete`
+(server memverifikasi total ukuran sebelum file disimpan). Frontend menampilkan
+**progress bar** (persentase, byte terkirim, chunk ke-berapa) dengan tombol Batal,
+dan setelah sukses menampilkan **preview file** (gambar/video/audio/PDF langsung
+bisa dilihat/diputar, tipe lain berupa kartu file + tombol download).
+
+Semua error API berbentuk JSON terstruktur `{ "error": "...", "code": "..." }`,
+misalnya `unsupported_file_type` (400), `file_too_large` (413), `bad_request`,
+`unauthorized`, `forbidden`, `not_found`, `conflict`. Endpoint multipart lama
+(`POST /api/documents`, `POST /api/albums/{id}/photos`) tetap tersedia untuk
+pemakaian API langsung.
+
 ## Log Audit
 
 Semua proses upload & penghapusan (dokumen, foto, album) serta perubahan role dan
@@ -114,6 +130,10 @@ Endpoint (semua endpoint konten wajib JWT dan hanya mengakses data milik user se
 | PUT    | /api/admin/users/{id}/role | Ubah role user (superadmin)        |
 | DELETE | /api/admin/users/{id}     | Hapus user + datanya (superadmin)   |
 | GET    | /api/audit-logs           | Log audit upload/delete (superadmin) |
+| POST   | /api/uploads/init         | Mulai sesi upload chunked (validasi ekstensi & ukuran) |
+| PUT    | /api/uploads/{id}/chunk/{index} | Kirim satu chunk 2 MB (berurutan, octet-stream) |
+| POST   | /api/uploads/{id}/complete | Selesaikan upload: verifikasi ukuran, simpan dokumen/foto |
+| DELETE | /api/uploads/{id}         | Batalkan sesi upload |
 
 File yang diunggah tersimpan di `backend/uploads/` dan bisa diakses di
 `http://localhost:8080/uploads/<nama-file>`.

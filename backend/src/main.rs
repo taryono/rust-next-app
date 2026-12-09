@@ -8,6 +8,7 @@ mod errors;
 mod files;
 mod handlers;
 mod models;
+mod uploads;
 
 use actix_cors::Cors;
 use actix_web::{web, App, HttpServer};
@@ -66,6 +67,10 @@ async fn main() -> std::io::Result<()> {
         .execute(&pool)
         .await
         .expect("Gagal menjalankan migrasi audit_logs");
+    sqlx::raw_sql(include_str!("../migrations/004_create_upload_sessions.sql"))
+        .execute(&pool)
+        .await
+        .expect("Gagal menjalankan migrasi upload_sessions");
 
     // Kolom tambahan (idempoten — dicek dulu lewat information_schema)
     add_column_if_missing(
@@ -91,8 +96,9 @@ async fn main() -> std::io::Result<()> {
             .await;
     }
 
-    // Folder untuk file yang diunggah user (dokumen & foto)
+    // Folder untuk file yang diunggah user (dokumen & foto) + folder sementara chunk
     std::fs::create_dir_all(crud::UPLOAD_DIR).expect("Gagal membuat folder uploads");
+    std::fs::create_dir_all("uploads/.tmp").expect("Gagal membuat folder uploads/.tmp");
 
     log::info!("Server berjalan di http://{}:{}", bind.0, bind.1);
 
@@ -118,7 +124,8 @@ async fn main() -> std::io::Result<()> {
                 web::scope("/api")
                     .configure(handlers::routes)
                     .configure(crud::routes)
-                    .configure(admin::routes),
+                    .configure(admin::routes)
+                    .configure(uploads::routes),
             )
             // File unggahan disajikan statis di /uploads/*
             .service(actix_files::Files::new("/uploads", crud::UPLOAD_DIR))

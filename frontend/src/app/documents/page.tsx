@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
+import FilePreview from "@/components/FilePreview";
+import UploadProgressBar from "@/components/UploadProgress";
 import { fileUrl } from "@/lib/api";
+import { chunkedUpload, type UploadProgress } from "@/lib/upload";
 import { useAuthStore } from "@/store/auth";
 import {
   apiError,
   CATEGORIES,
   categoryIcon,
-  createDocument,
   deleteDocument,
   DOCUMENT_ACCEPT,
   formatBytes,
@@ -29,6 +31,10 @@ function DocumentsContent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<DocumentItem | null>(null);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lastUploaded, setLastUploaded] = useState<DocumentItem | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async (q = "", cat = "") => {
@@ -51,21 +57,38 @@ function DocumentsContent() {
     }
     setBusy(true);
     setError(null);
+    setUploadError(null);
+    setLastUploaded(null);
+    setProgress({
+      percent: 0,
+      uploadedBytes: 0,
+      totalBytes: file.size,
+      currentChunk: 0,
+      totalChunks: Math.max(1, Math.ceil(file.size / (2 * 1024 * 1024))),
+    });
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("title", title);
-      form.append("description", description);
-      await createDocument(form);
+      const doc = await chunkedUpload<DocumentItem>({
+        kind: "document",
+        file,
+        title,
+        description,
+        signal: controller.signal,
+        onProgress: setProgress,
+      });
+      setLastUploaded(doc);
       setTitle("");
       setDescription("");
       setFile(null);
       if (fileRef.current) fileRef.current.value = "";
       await load(search, category);
-    } catch (e) {
-      setError(apiError(e));
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : apiError(err));
     } finally {
       setBusy(false);
+      setProgress(null);
+      abortRef.current = null;
     }
   }
 
@@ -152,6 +175,25 @@ function DocumentsContent() {
           </form>
         </div>
       </div>
+
+      {(busy || uploadError) && (
+        <UploadProgressBar
+          fileName={file?.name ?? lastUploaded?.file_name ?? ""}
+          progress={progress}
+          error={uploadError}
+          onCancel={() => abortRef.current?.abort()}
+        />
+      )}
+
+      {lastUploaded && !busy && (
+        <FilePreview
+          filePath={lastUploaded.file_path}
+          fileName={lastUploaded.file_name}
+          category={lastUploaded.category}
+          fileSize={lastUploaded.file_size}
+          title={lastUploaded.title}
+        />
+      )}
 
       <div className="input-group mb-3">
         <span className="input-group-text">

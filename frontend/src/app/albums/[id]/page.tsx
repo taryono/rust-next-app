@@ -3,10 +3,12 @@
 import { Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
+import FilePreview from "@/components/FilePreview";
+import UploadProgressBar from "@/components/UploadProgress";
 import { fileUrl } from "@/lib/api";
+import { chunkedUpload, CHUNK_SIZE, type UploadProgress } from "@/lib/upload";
 import {
   apiError,
-  createPhoto,
   deletePhoto,
   getAlbum,
   IMAGE_ACCEPT,
@@ -23,6 +25,10 @@ function AlbumDetailContent({ id }: { id: string }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lastUploaded, setLastUploaded] = useState<Photo | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -47,19 +53,37 @@ function AlbumDetailContent({ id }: { id: string }) {
     }
     setBusy(true);
     setError(null);
+    setUploadError(null);
+    setLastUploaded(null);
+    setProgress({
+      percent: 0,
+      uploadedBytes: 0,
+      totalBytes: file.size,
+      currentChunk: 0,
+      totalChunks: Math.max(1, Math.ceil(file.size / CHUNK_SIZE)),
+    });
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("title", title);
-      await createPhoto(id, form);
+      const photo = await chunkedUpload<Photo>({
+        kind: "photo",
+        file,
+        title,
+        albumId: id,
+        signal: controller.signal,
+        onProgress: setProgress,
+      });
+      setLastUploaded(photo);
       setTitle("");
       setFile(null);
       if (fileRef.current) fileRef.current.value = "";
       await load();
-    } catch (e) {
-      setError(apiError(e));
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : apiError(err));
     } finally {
       setBusy(false);
+      setProgress(null);
+      abortRef.current = null;
     }
   }
 
@@ -138,6 +162,25 @@ function AlbumDetailContent({ id }: { id: string }) {
           </form>
         </div>
       </div>
+
+      {(busy || uploadError) && (
+        <UploadProgressBar
+          fileName={file?.name ?? ""}
+          progress={progress}
+          error={uploadError}
+          onCancel={() => abortRef.current?.abort()}
+        />
+      )}
+
+      {lastUploaded && !busy && (
+        <FilePreview
+          filePath={lastUploaded.file_path}
+          fileName={lastUploaded.file_name}
+          category="image"
+          fileSize={lastUploaded.file_size}
+          title={lastUploaded.title}
+        />
+      )}
 
       {photos.length === 0 ? (
         <div className="alert alert-info">Album ini masih kosong. Unggah foto pertamamu.</div>
