@@ -65,6 +65,9 @@ pub async fn register(
         .execute(pool.as_ref())
         .await?;
 
+    // Catat juga di pivot user_roles (sumber kebenaran penugasan role).
+    let _ = crate::roles::assign_role(pool.as_ref(), &user.id, &user.role).await;
+
     let token = create_token(&config, &user.id, &user.email, &user.role)?;
     Ok(HttpResponse::Created().json(AuthResponse {
         token,
@@ -101,6 +104,12 @@ pub async fn login(
             .bind(&user.id)
             .execute(pool.as_ref())
             .await?;
+        let _ = crate::roles::assign_role(
+            pool.as_ref(),
+            &user.id,
+            crate::models::ROLE_SUPERADMIN,
+        )
+        .await;
         user.role = crate::models::ROLE_SUPERADMIN.to_string();
     }
 

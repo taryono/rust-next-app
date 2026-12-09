@@ -34,6 +34,14 @@ Alternatifnya, isi `SUPERADMIN_EMAILS` di `backend/.env` — akun dengan email i
 dipromosikan saat startup & login. Superadmin mengubah role user lain dari halaman
 **Pengguna**; perubahan role berlaku setelah user tersebut login ulang.
 
+Role disimpan di tabel `roles` dan penugasannya di pivot `user_roles` — satu user
+bisa memegang banyak role sekaligus. Kolom `users.role` dipertahankan sebagai
+**role utama** (prioritas tertinggi: superadmin > admin > user > role kustom) untuk
+JWT dan pemeriksaan izin. Superadmin mengelola semuanya dari halaman **Pengguna**
+(`/admin/users`): CRUD role (role bawaan tidak bisa dihapus/diubah namanya) dan
+CRUD user (buat user baru, edit nama/email/roles, hapus). Menu **Pengguna** di top
+menu hanya tampil untuk superadmin.
+
 ## Upload Chunked & Error Handling
 
 Upload dari UI berjalan **per potongan (chunk) 2 MB** agar file besar tidak berat dan
@@ -131,9 +139,15 @@ Endpoint (semua endpoint konten wajib JWT dan hanya mengakses data milik user se
 | GET    | /api/trash                | Daftar file di sampah (soft delete) |
 | POST   | /api/trash/{kind}/{id}/restore | Pulihkan file dari sampah      |
 | DELETE | /api/trash/{kind}/{id}    | Hapus permanen dari sampah          |
-| GET    | /api/admin/users          | Daftar semua user (superadmin)      |
-| PUT    | /api/admin/users/{id}/role | Ubah role user (superadmin)        |
+| GET    | /api/admin/users          | Daftar semua user + roles (superadmin) |
+| POST   | /api/admin/users          | Buat user baru + roles (superadmin) |
+| PUT    | /api/admin/users/{id}     | Update nama/email/roles user (superadmin) |
+| PUT    | /api/admin/users/{id}/role | Ubah role user ke satu role (superadmin) |
 | DELETE | /api/admin/users/{id}     | Hapus user + datanya (superadmin)   |
+| GET    | /api/admin/roles          | Daftar role + jumlah user (superadmin) |
+| POST   | /api/admin/roles          | Buat role baru (superadmin)         |
+| PUT    | /api/admin/roles/{id}     | Update role (superadmin)            |
+| DELETE | /api/admin/roles/{id}     | Hapus role kustom (superadmin)      |
 | GET    | /api/audit-logs           | Log audit upload/delete (superadmin) |
 | POST   | /api/uploads/init         | Mulai sesi upload chunked (validasi ekstensi & ukuran) |
 | PUT    | /api/uploads/{id}/chunk/{index} | Kirim satu chunk 2 MB (berurutan, octet-stream) |

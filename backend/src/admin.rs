@@ -10,7 +10,7 @@ use crate::{
     config::Config,
     errors::{AppError, AppResult},
     files,
-    models::{is_valid_role, User, UserResponse},
+    models::{AdminUserResponse, RoleResponse, User, UserResponse},
     uploads::CHUNK_SIZE,
 };
 
@@ -26,13 +26,194 @@ fn require_superadmin(auth: &AuthUser) -> AppResult<()> {
 
 // ---------- Manajemen user (superadmin) ----------
 
+async fn admin_user_response(pool: &MySqlPool, user: &User) -> AppResult<AdminUserResponse> {
+    let roles = crate::roles::roles_of_user(pool, &user.id).await?;
+    Ok(AdminUserResponse {
+        id: user.id.clone(),
+        name: user.name.clone(),
+        email: user.email.clone(),
+        role: user.role.clone(),
+        roles: roles.iter().map(RoleResponse::from).collect(),
+        created_at: user.created_at,
+    })
+}
+
 pub async fn list_users(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<HttpResponse> {
     require_superadmin(&auth)?;
     let users: Vec<User> = sqlx::query_as("SELECT * FROM users ORDER BY created_at ASC")
         .fetch_all(pool.as_ref())
         .await?;
-    let resp: Vec<UserResponse> = users.iter().map(UserResponse::from).collect();
+    let mut resp = Vec::with_capacity(users.len());
+    for u in &users {
+        resp.push(admin_user_response(pool.as_ref(), u).await?);
+    }
     Ok(HttpResponse::Ok().json(resp))
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateUserRequest {
+    #[validate(length(min = 2, message = "Nama minimal 2 karakter"))]
+    pub name: String,
+    #[validate(email(message = "Format email tidak valid"))]
+    pub email: String,
+    #[validate(length(min = 8, message = "Password minimal 8 karakter"))]
+    pub password: String,
+    pub role_ids: Option<Vec<String>>,
+}
+
+pub async fn create_user(
+    pool: web::Data<MySqlPool>,
+    auth: AuthUser,
+    body: web::Json<CreateUserRequest>,
+) -> AppResult<HttpResponse> {
+    require_superadmin(&auth)?;
+    body.validate()
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+
+    let existing: Option<User> = sqlx::query_as("SELECT * FROM users WHERE email = ?")
+        .bind(&body.email)
+        .fetch_optional(pool.as_ref())
+        .await?;
+    if existing.is_some() {
+        return Err(AppError::Conflict("Email sudah terdaftar".into()));
+    }
+
+    let id = uuid::Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)")
+        .bind(&id)
+        .bind(&body.name)
+        .bind(&body.email)
+        .bind(crate::auth::hash_password(&body.password)?)
+        .bind(crate::models::ROLE_USER)
+        .execute(pool.as_ref())
+        .await?;
+
+    let role_ids = body.role_ids.clone().unwrap_or_default();
+    crate::roles::set_user_roles(pool.as_ref(), &id, &role_ids).await?;
+
+    crate::audit::log_action(
+        pool.as_ref(),
+        &auth,
+        "user.create",
+        "user",
+        Some(&id),
+        &body.email,
+        Some(format!("dibuat oleh superadmin: {}", body.name)),
+    )
+    .await;
+
+    let created: User = sqlx::query_as("SELECT * FROM users WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool.as_ref())
+        .await?;
+    Ok(HttpResponse::Created().json(admin_user_response(pool.as_ref(), &created).await?))
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct UpdateUserRequest {
+    #[validate(length(min = 2, message = "Nama minimal 2 karakter"))]
+    pub name: String,
+    #[validate(email(message = "Format email tidak valid"))]
+    pub email: String,
+    pub role_ids: Option<Vec<String>>,
+}
+
+pub async fn update_user(
+    pool: web::Data<MySqlPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+    body: web::Json<UpdateUserRequest>,
+) -> AppResult<HttpResponse> {
+    require_superadmin(&auth)?;
+    body.validate()
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let target_id = path.as_str();
+
+    let target: Option<User> = sqlx::query_as("SELECT * FROM users WHERE id = ?")
+        .bind(target_id)
+        .fetch_optional(pool.as_ref())
+        .await?;
+    let target = target.ok_or_else(|| AppError::NotFound("User tidak ditemukan".into()))?;
+
+    let dup: Option<User> = sqlx::query_as("SELECT * FROM users WHERE email = ? AND id <> ?")
+        .bind(&body.email)
+        .bind(target_id)
+        .fetch_optional(pool.as_ref())
+        .await?;
+    if dup.is_some() {
+        return Err(AppError::Conflict("Email sudah dipakai user lain".into()));
+    }
+
+    sqlx::query("UPDATE users SET name = ?, email = ? WHERE id = ?")
+        .bind(&body.name)
+        .bind(&body.email)
+        .bind(target_id)
+        .execute(pool.as_ref())
+        .await?;
+
+    let mut details = format!("profil diperbarui: {}", body.name);
+    if let Some(role_ids) = &body.role_ids {
+        // Role baru harus benar-benar ada.
+        for rid in role_ids {
+            let exists: Option<String> = sqlx::query_scalar("SELECT id FROM roles WHERE id = ?")
+                .bind(rid)
+                .fetch_optional(pool.as_ref())
+                .await?;
+            if exists.is_none() {
+                return Err(AppError::BadRequest("Ada role_id yang tidak dikenal".into()));
+            }
+        }
+        let old_names: Vec<String> = crate::roles::roles_of_user(pool.as_ref(), target_id)
+            .await?
+            .iter()
+            .map(|r| r.name.clone())
+            .collect();
+        let primary = crate::roles::set_user_roles(pool.as_ref(), target_id, role_ids).await?;
+        if target_id == auth.id && primary != crate::models::ROLE_SUPERADMIN {
+            // Jangan sampai superadmin mengunci dirinya sendiri: kembalikan.
+            crate::roles::assign_role(pool.as_ref(), target_id, crate::models::ROLE_SUPERADMIN)
+                .await?;
+            crate::roles::sync_primary_role(pool.as_ref(), target_id).await?;
+            return Err(AppError::BadRequest(
+                "Kamu tidak bisa menurunkan role akunmu sendiri".into(),
+            ));
+        }
+        let new_names: Vec<String> = crate::roles::roles_of_user(pool.as_ref(), target_id)
+            .await?
+            .iter()
+            .map(|r| r.name.clone())
+            .collect();
+        if old_names != new_names {
+            details = format!("roles [{}] -> [{}]", old_names.join(", "), new_names.join(", "));
+            crate::audit::log_action(
+                pool.as_ref(),
+                &auth,
+                "user.role_change",
+                "user",
+                Some(target_id),
+                &target.email,
+                Some(details.clone()),
+            )
+            .await;
+        }
+    }
+
+    crate::audit::log_action(
+        pool.as_ref(),
+        &auth,
+        "user.update",
+        "user",
+        Some(target_id),
+        &body.email,
+        Some(details),
+    )
+    .await;
+
+    let updated: User = sqlx::query_as("SELECT * FROM users WHERE id = ?")
+        .bind(target_id)
+        .fetch_one(pool.as_ref())
+        .await?;
+    Ok(HttpResponse::Ok().json(admin_user_response(pool.as_ref(), &updated).await?))
 }
 
 #[derive(Debug, Deserialize, Validate)]
@@ -40,6 +221,7 @@ pub struct SetRoleRequest {
     pub role: String,
 }
 
+/// Endpoint lama: ganti role user menjadi satu role (berdasarkan nama di tabel roles).
 pub async fn set_user_role(
     pool: web::Data<MySqlPool>,
     auth: AuthUser,
@@ -47,11 +229,9 @@ pub async fn set_user_role(
     body: web::Json<SetRoleRequest>,
 ) -> AppResult<HttpResponse> {
     require_superadmin(&auth)?;
-    if !is_valid_role(&body.role) {
-        return Err(AppError::BadRequest(
-            "Role tidak valid (superadmin, admin, atau user)".into(),
-        ));
-    }
+    let role_id = crate::roles::role_id_by_name(pool.as_ref(), &body.role)
+        .await?
+        .ok_or_else(|| AppError::BadRequest(format!("Role '{}' tidak dikenal", body.role)))?;
     if path.as_str() == auth.id && body.role != crate::models::ROLE_SUPERADMIN {
         return Err(AppError::BadRequest(
             "Kamu tidak bisa menurunkan role akunmu sendiri".into(),
@@ -63,11 +243,7 @@ pub async fn set_user_role(
         .await?;
     let target = target.ok_or_else(|| AppError::NotFound("User tidak ditemukan".into()))?;
 
-    sqlx::query("UPDATE users SET role = ? WHERE id = ?")
-        .bind(&body.role)
-        .bind(&target.id)
-        .execute(pool.as_ref())
-        .await?;
+    crate::roles::set_user_roles(pool.as_ref(), &target.id, &[role_id]).await?;
 
     crate::audit::log_action(
         pool.as_ref(),
@@ -85,6 +261,185 @@ pub async fn set_user_role(
         .fetch_one(pool.as_ref())
         .await?;
     Ok(HttpResponse::Ok().json(UserResponse::from(&updated)))
+}
+
+// ---------- CRUD roles (superadmin) ----------
+
+pub async fn list_roles(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<HttpResponse> {
+    require_superadmin(&auth)?;
+    let roles = crate::roles::list_all_roles(pool.as_ref()).await?;
+    let resp: Vec<RoleResponse> = roles.iter().map(RoleResponse::from).collect();
+    Ok(HttpResponse::Ok().json(resp))
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct RoleRequest {
+    #[validate(length(min = 2, max = 50, message = "Nama role 2-50 karakter"))]
+    pub name: String,
+    pub description: Option<String>,
+}
+
+fn normalize_role_name(raw: &str) -> String {
+    raw.trim().to_lowercase().replace([' ', '-'], "_")
+}
+
+fn valid_role_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+pub async fn create_role(
+    pool: web::Data<MySqlPool>,
+    auth: AuthUser,
+    body: web::Json<RoleRequest>,
+) -> AppResult<HttpResponse> {
+    require_superadmin(&auth)?;
+    body.validate()
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let name = normalize_role_name(&body.name);
+    if !valid_role_name(&name) {
+        return Err(AppError::BadRequest(
+            "Nama role hanya boleh huruf kecil, angka, dan underscore".into(),
+        ));
+    }
+    if crate::roles::role_id_by_name(pool.as_ref(), &name).await?.is_some() {
+        return Err(AppError::Conflict(format!("Role '{name}' sudah ada")));
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO roles (id, name, description) VALUES (?, ?, ?)")
+        .bind(&id)
+        .bind(&name)
+        .bind(&body.description)
+        .execute(pool.as_ref())
+        .await?;
+    crate::audit::log_action(
+        pool.as_ref(),
+        &auth,
+        "role.create",
+        "role",
+        Some(&id),
+        &name,
+        body.description.clone(),
+    )
+    .await;
+    let roles = crate::roles::list_all_roles(pool.as_ref()).await?;
+    let created = roles
+        .iter()
+        .find(|r| r.id == id)
+        .ok_or_else(|| AppError::Internal("Role baru tidak ditemukan".into()))?;
+    Ok(HttpResponse::Created().json(RoleResponse::from(created)))
+}
+
+pub async fn update_role(
+    pool: web::Data<MySqlPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+    body: web::Json<RoleRequest>,
+) -> AppResult<HttpResponse> {
+    require_superadmin(&auth)?;
+    body.validate()
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let role_id = path.as_str();
+    let existing: Option<crate::models::Role> =
+        sqlx::query_as("SELECT r.*, 0 AS user_count FROM roles r WHERE r.id = ?")
+            .bind(role_id)
+            .fetch_optional(pool.as_ref())
+            .await?;
+    let existing = existing.ok_or_else(|| AppError::NotFound("Role tidak ditemukan".into()))?;
+
+    let name = normalize_role_name(&body.name);
+    if crate::roles::is_builtin_role(&existing.name) && name != existing.name {
+        return Err(AppError::BadRequest(
+            "Nama role bawaan (superadmin/admin/user) tidak boleh diubah".into(),
+        ));
+    }
+    if !valid_role_name(&name) {
+        return Err(AppError::BadRequest(
+            "Nama role hanya boleh huruf kecil, angka, dan underscore".into(),
+        ));
+    }
+    if name != existing.name
+        && crate::roles::role_id_by_name(pool.as_ref(), &name).await?.is_some()
+    {
+        return Err(AppError::Conflict(format!("Role '{name}' sudah ada")));
+    }
+    sqlx::query("UPDATE roles SET name = ?, description = ? WHERE id = ?")
+        .bind(&name)
+        .bind(&body.description)
+        .bind(role_id)
+        .execute(pool.as_ref())
+        .await?;
+    crate::audit::log_action(
+        pool.as_ref(),
+        &auth,
+        "role.update",
+        "role",
+        Some(role_id),
+        &name,
+        Some(format!("{} -> {}", existing.name, name)),
+    )
+    .await;
+    let roles = crate::roles::list_all_roles(pool.as_ref()).await?;
+    let updated = roles
+        .iter()
+        .find(|r| r.id == role_id)
+        .ok_or_else(|| AppError::Internal("Role tidak ditemukan".into()))?;
+    Ok(HttpResponse::Ok().json(RoleResponse::from(updated)))
+}
+
+pub async fn delete_role(
+    pool: web::Data<MySqlPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+) -> AppResult<HttpResponse> {
+    require_superadmin(&auth)?;
+    let role_id = path.as_str();
+    let existing: Option<crate::models::Role> =
+        sqlx::query_as("SELECT r.*, 0 AS user_count FROM roles r WHERE r.id = ?")
+            .bind(role_id)
+            .fetch_optional(pool.as_ref())
+            .await?;
+    let existing = existing.ok_or_else(|| AppError::NotFound("Role tidak ditemukan".into()))?;
+    if crate::roles::is_builtin_role(&existing.name) {
+        return Err(AppError::BadRequest(
+            "Role bawaan (superadmin/admin/user) tidak boleh dihapus".into(),
+        ));
+    }
+    // User yang memegang role ini: role utamanya disinkronkan ulang setelah hapus.
+    let affected: Vec<String> =
+        sqlx::query_scalar("SELECT user_id FROM user_roles WHERE role_id = ?")
+            .bind(role_id)
+            .fetch_all(pool.as_ref())
+            .await?;
+    sqlx::query("DELETE FROM roles WHERE id = ?")
+        .bind(role_id)
+        .execute(pool.as_ref())
+        .await?;
+    for uid in &affected {
+        // Pastikan tidak ada user tanpa role, lalu sinkronkan role utama.
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM user_roles WHERE user_id = ?")
+                .bind(uid)
+                .fetch_one(pool.as_ref())
+                .await?;
+        if count == 0 {
+            crate::roles::assign_role(pool.as_ref(), uid, crate::models::ROLE_USER).await?;
+        }
+        crate::roles::sync_primary_role(pool.as_ref(), uid).await?;
+    }
+    crate::audit::log_action(
+        pool.as_ref(),
+        &auth,
+        "role.delete",
+        "role",
+        Some(role_id),
+        &existing.name,
+        Some(format!("{} user terdampak", affected.len())),
+    )
+    .await;
+    Ok(HttpResponse::NoContent().finish())
 }
 
 pub async fn delete_user(
@@ -559,8 +914,14 @@ pub fn routes(cfg: &mut web::ServiceConfig) {
             .route("/dashboard", web::get().to(admin_dashboard))
             .route("/settings", web::get().to(admin_settings))
             .route("/users", web::get().to(list_users))
+            .route("/users", web::post().to(create_user))
+            .route("/users/{id}", web::put().to(update_user))
             .route("/users/{id}/role", web::put().to(set_user_role))
-            .route("/users/{id}", web::delete().to(delete_user)),
+            .route("/users/{id}", web::delete().to(delete_user))
+            .route("/roles", web::get().to(list_roles))
+            .route("/roles", web::post().to(create_role))
+            .route("/roles/{id}", web::put().to(update_role))
+            .route("/roles/{id}", web::delete().to(delete_role)),
     )
     .route("/audit-logs", web::get().to(list_audit_logs));
 }

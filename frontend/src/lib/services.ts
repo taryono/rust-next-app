@@ -133,16 +133,46 @@ export const updatePhoto = (id: string, title: string) =>
 
 export const deletePhoto = (id: string) => api.delete(`/photos/${id}`);
 
-// ---------- Admin: manajemen user (superadmin) ----------
+// ---------- Admin: roles & manajemen user (superadmin) ----------
+export interface RoleItem {
+  id: string;
+  name: string;
+  description: string | null;
+  user_count: number;
+  is_builtin: boolean;
+  created_at: string;
+}
+
+export const listRoles = () => api.get<RoleItem[]>("/admin/roles").then((r) => r.data);
+
+export const createRole = (name: string, description: string) =>
+  api.post<RoleItem>("/admin/roles", { name, description }).then((r) => r.data);
+
+export const updateRole = (id: string, name: string, description: string) =>
+  api.put<RoleItem>(`/admin/roles/${id}`, { name, description }).then((r) => r.data);
+
+export const deleteRole = (id: string) => api.delete(`/admin/roles/${id}`);
+
 export interface AdminUser {
   id: string;
   name: string;
   email: string;
   role: string;
+  roles: RoleItem[];
   created_at: string;
 }
 
 export const listUsers = () => api.get<AdminUser[]>("/admin/users").then((r) => r.data);
+
+export const createUser = (name: string, email: string, password: string, roleIds: string[]) =>
+  api
+    .post<AdminUser>("/admin/users", { name, email, password, role_ids: roleIds })
+    .then((r) => r.data);
+
+export const updateUser = (id: string, name: string, email: string, roleIds: string[]) =>
+  api
+    .put<AdminUser>(`/admin/users/${id}`, { name, email, role_ids: roleIds })
+    .then((r) => r.data);
 
 export const setUserRole = (id: string, role: string) =>
   api.put<AdminUser>(`/admin/users/${id}/role`, { role }).then((r) => r.data);

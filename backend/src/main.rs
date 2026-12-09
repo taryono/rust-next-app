@@ -8,6 +8,7 @@ mod errors;
 mod files;
 mod handlers;
 mod models;
+mod roles;
 mod trash;
 mod uploads;
 
@@ -72,6 +73,10 @@ async fn main() -> std::io::Result<()> {
         .execute(&pool)
         .await
         .expect("Gagal menjalankan migrasi upload_sessions");
+    sqlx::raw_sql(include_str!("../migrations/005_create_roles.sql"))
+        .execute(&pool)
+        .await
+        .expect("Gagal menjalankan migrasi roles");
 
     // Kolom tambahan (idempoten — dicek dulu lewat information_schema)
     add_column_if_missing(

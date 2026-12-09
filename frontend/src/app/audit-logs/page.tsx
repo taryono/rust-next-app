@@ -13,8 +13,13 @@ const ACTION_FILTERS = [
   { value: "photo.upload", label: "Upload Foto" },
   { value: "photo.delete", label: "Hapus Foto" },
   { value: "album.delete", label: "Hapus Album" },
-  { value: "user.role_change", label: "Ubah Role" },
+  { value: "user.role_change", label: "Ubah Role User" },
+  { value: "user.create", label: "Buat User" },
+  { value: "user.update", label: "Update User" },
   { value: "user.delete", label: "Hapus User" },
+  { value: "role.create", label: "Buat Role" },
+  { value: "role.update", label: "Update Role" },
+  { value: "role.delete", label: "Hapus Role" },
 ];
 
 function actionBadge(action: string) {

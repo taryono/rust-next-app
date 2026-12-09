@@ -44,6 +44,51 @@ impl From<&User> for UserResponse {
     }
 }
 
+/// Baris tabel roles (+ jumlah user dari pivot user_roles).
+#[derive(Debug, Clone, FromRow)]
+pub struct Role {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub user_count: i64,
+    pub created_at: NaiveDateTime,
+    pub updated_at: NaiveDateTime,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RoleResponse {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub user_count: i64,
+    pub is_builtin: bool,
+    pub created_at: NaiveDateTime,
+}
+
+impl From<&Role> for RoleResponse {
+    fn from(r: &Role) -> Self {
+        Self {
+            id: r.id.clone(),
+            name: r.name.clone(),
+            description: r.description.clone(),
+            user_count: r.user_count,
+            is_builtin: crate::roles::is_builtin_role(&r.name),
+            created_at: r.created_at,
+        }
+    }
+}
+
+/// User untuk halaman admin: data user + daftar role dari pivot user_roles.
+#[derive(Debug, Serialize)]
+pub struct AdminUserResponse {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+    pub roles: Vec<RoleResponse>,
+    pub created_at: NaiveDateTime,
+}
+
 #[derive(Debug, serde::Deserialize, Validate)]
 pub struct RegisterRequest {
     #[validate(length(min = 2, message = "Nama minimal 2 karakter"))]
