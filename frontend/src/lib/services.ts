@@ -294,6 +294,69 @@ export interface AdminSettingsData {
 export const getAdminSettings = () =>
   api.get<AdminSettingsData>("/admin/settings").then((r) => r.data);
 
+// ---------- Pengaturan: profil, kuota, kebijakan, ekstensi ----------
+
+export interface AuthUserData {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
+export const updateProfile = (payload: {
+  name: string;
+  email: string;
+  current_password?: string;
+  new_password?: string;
+}) => api.put<AuthUserData>("/auth/profile", payload).then((r) => r.data);
+
+export interface DivisionQuota {
+  folder_id: string;
+  name: string;
+  path: string;
+  used_bytes: number;
+  file_count: number;
+  quota_gb: number | null;
+}
+
+export interface StorageSettingsData {
+  disk_total_bytes: number;
+  disk_free_bytes: number;
+  disk_used_bytes: number;
+  max_alloc_bytes: number;
+  allocated_bytes: number;
+  divisions: DivisionQuota[];
+  max_file_mb: number;
+  capacity_warn_percent: number;
+  trash_retention_days: number;
+}
+
+export const getStorageSettings = () =>
+  api.get<StorageSettingsData>("/admin/storage").then((r) => r.data);
+
+export const saveQuotas = (quotas: { folder_id: string; quota_gb: number | null }[]) =>
+  api.put("/admin/storage/quotas", { quotas }).then((r) => r.data);
+
+export const savePolicy = (payload: {
+  max_file_mb: number;
+  capacity_warn_percent: number;
+  trash_retention_days: number;
+}) => api.put("/admin/storage/policy", payload).then((r) => r.data);
+
+export interface ExtensionsData {
+  document: string[];
+  image: string[];
+}
+
+export const getExtensions = () =>
+  api.get<ExtensionsData>("/admin/extensions").then((r) => r.data);
+
+export const saveExtensions = (payload: ExtensionsData) =>
+  api.put<ExtensionsData>("/admin/extensions", payload).then((r) => r.data);
+
+export const getAppConfig = () =>
+  api.get<{ max_upload_mb: number }>("/config").then((r) => r.data);
+
 // ---------- Sampah (trash / soft delete) ----------
 export interface TrashItem {
   kind: "document" | "photo";

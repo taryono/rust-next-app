@@ -5,7 +5,7 @@ import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
 import { ErrorAlert, PageHeader } from "@/components/arsipku-ui";
 import { fileUrl } from "@/lib/api";
-import { chunkedUpload, validateFile } from "@/lib/upload";
+import { chunkedUpload, refreshUploadLimit, validateFile } from "@/lib/upload";
 import { useAuthStore } from "@/store/auth";
 import {
   apiError,
@@ -92,6 +92,7 @@ function DocumentsContent() {
 
   useEffect(() => {
     load();
+    refreshUploadLimit();
     listFolders()
       .then(setFolders)
       .catch(() => setFolders([]));

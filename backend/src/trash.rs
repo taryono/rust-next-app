@@ -35,7 +35,44 @@ const TRASH_QUERY: &str = "
     WHERE p.deleted_at IS NOT NULL
 ";
 
+/// Hapus permanen item sampah yang melewati masa retensi (Pengaturan:
+/// trash_retention_days, default 30 hari). Dipanggil saat daftar sampah dibuka.
+async fn purge_expired(pool: &MySqlPool, auth: &AuthUser) {
+    let days = crate::settings::trash_retention_days(pool).await;
+    for (table, kind, action) in [
+        ("documents", "document", "document.purge"),
+        ("photos", "photo", "photo.purge"),
+    ] {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(&format!(
+            "SELECT id, file_name, file_path FROM {table} \
+             WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL ? DAY"
+        ))
+        .bind(days)
+        .fetch_all(pool)
+        .await
+        .unwrap_or_default();
+        for (id, file_name, file_path) in rows {
+            let _ = std::fs::remove_file(&file_path);
+            let _ = sqlx::query(&format!("DELETE FROM {table} WHERE id = ?"))
+                .bind(&id)
+                .execute(pool)
+                .await;
+            crate::audit::log_action(
+                pool,
+                auth,
+                action,
+                kind,
+                Some(&id),
+                &file_name,
+                Some(format!("kedaluwarsa: melewati retensi sampah {days} hari")),
+            )
+            .await;
+        }
+    }
+}
+
 pub async fn list_trash(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<HttpResponse> {
+    purge_expired(pool.as_ref(), &auth).await;
     let mut items: Vec<TrashItem> = if auth.can_view_all() {
         sqlx::query_as(&format!("{TRASH_QUERY} ORDER BY deleted_at DESC"))
             .fetch_all(pool.as_ref())

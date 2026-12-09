@@ -13,6 +13,20 @@ export const CHUNK_SIZE = 2 * 1024 * 1024;
 /** Batas maksimal upload (MB) — samakan dengan MAX_UPLOAD_MB di backend. */
 export const MAX_UPLOAD_MB = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 100);
 
+/** Batas efektif dari server (Pengaturan admin bisa mengubahnya). */
+let effectiveMaxMb = MAX_UPLOAD_MB;
+
+/** Ambil batas efektif terbaru dari GET /api/config. Gagal = pakai nilai lama. */
+export async function refreshUploadLimit(): Promise<void> {
+  try {
+    const { getAppConfig } = await import("@/lib/services");
+    const cfg = await getAppConfig();
+    if (cfg.max_upload_mb > 0) effectiveMaxMb = cfg.max_upload_mb;
+  } catch {
+    // Abaikan: validasi server tetap menjadi penentu akhir.
+  }
+}
+
 export interface UploadProgress {
   percent: number;
   uploadedBytes: number;
@@ -42,9 +56,9 @@ export function validateFile(file: File, kind: "document" | "photo"): void {
   if (file.size <= 0) {
     throw new UploadValidationError("File kosong tidak bisa diunggah.");
   }
-  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+  if (file.size > effectiveMaxMb * 1024 * 1024) {
     throw new UploadValidationError(
-      `Ukuran file ${(file.size / 1024 / 1024).toFixed(1)} MB melebihi batas maksimal ${MAX_UPLOAD_MB} MB.`
+      `Ukuran file ${(file.size / 1024 / 1024).toFixed(1)} MB melebihi batas maksimal ${effectiveMaxMb} MB.`
     );
   }
 }

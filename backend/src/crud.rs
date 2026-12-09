@@ -104,25 +104,33 @@ fn remove_file(path: &str) {
 }
 
 /// Validasi file setelah tersimpan: tipe harus didukung & ukuran di bawah batas.
+/// Daftar ekstensi & batas ukuran memakai nilai efektif dari Pengaturan.
 /// File yang tidak lolos langsung dihapus dari disk.
-fn validate_upload(file: &UploadedFile, config: &Config, kind: &str) -> AppResult<()> {
-    let ok = if kind == "image" {
-        files::is_allowed_image(&file.original_name)
+async fn validate_upload(
+    pool: &MySqlPool,
+    file: &UploadedFile,
+    config: &Config,
+    kind: &str,
+) -> AppResult<()> {
+    let ext = files::extension_of(&file.original_name);
+    let allowed_list = if kind == "image" {
+        crate::settings::image_extensions(pool).await
     } else {
-        files::is_allowed_document(&file.original_name)
+        crate::settings::document_extensions(pool).await
     };
-    if !ok {
+    if !allowed_list.contains(&ext) {
         remove_file(&file.saved_path);
         return Err(AppError::UnsupportedFileType(format!(
             "Tipe file tidak didukung: {}",
             file.original_name
         )));
     }
-    if file.size > config.max_upload_mb * 1024 * 1024 {
+    let max_mb = crate::settings::effective_max_upload_mb(pool, config).await;
+    if file.size > max_mb * 1024 * 1024 {
         remove_file(&file.saved_path);
         return Err(AppError::PayloadTooLarge(format!(
             "Ukuran file melebihi batas {} MB",
-            config.max_upload_mb
+            max_mb
         )));
     }
     Ok(())
@@ -262,7 +270,7 @@ pub async fn create_document(
     payload: Multipart,
 ) -> AppResult<HttpResponse> {
     let (file, fields) = save_upload(payload).await?;
-    validate_upload(&file, &config, "document")?;
+    validate_upload(pool.as_ref(), &file, &config, "document").await?;
 
     let title = fields
         .get("title")
@@ -578,7 +586,7 @@ pub async fn create_photo(
     let album = find_album(&pool, &path, &auth).await?;
     require_modify(&auth, &album.user_id)?;
     let (file, fields) = save_upload(payload).await?;
-    validate_upload(&file, &config, "image")?;
+    validate_upload(pool.as_ref(), &file, &config, "image").await?;
     let title = fields
         .get("title")
         .cloned()

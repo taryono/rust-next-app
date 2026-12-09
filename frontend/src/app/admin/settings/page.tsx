@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
 import { useAuthStore } from "@/store/auth";
@@ -43,8 +44,8 @@ function SettingsContent() {
       <section className="mb-4">
         <h1 className="h3 mb-1">Pengaturan</h1>
         <p className="text-muted mb-0">
-          Konfigurasi sistem yang sedang aktif. Nilai berasal dari server dan file{" "}
-          <code>backend/.env</code>.
+          Konfigurasi sistem yang sedang aktif. Klik tombol di setiap kartu untuk
+          mengubahnya — perubahan langsung berlaku tanpa restart server.
         </p>
       </section>
 
@@ -65,12 +66,16 @@ function SettingsContent() {
                 </span>
                 <h2 className="h5 mb-0">Profil Admin</h2>
               </header>
-              <dl className="mb-0">
+              <dl className="mb-3">
                 {row("Nama", user?.name)}
                 {row("Email", user?.email)}
                 {row("Role", <span className="text-primary" key="r">{roleLabel}</span>)}
                 {row("Total pengguna terdaftar", formatNumber(settings?.total_users ?? 0))}
               </dl>
+              <Link href="/admin/settings/profile" className="btn btn-primary d-inline-flex align-items-center gap-2">
+                <i className="bi bi-pencil-square"></i>
+                Edit Profil
+              </Link>
             </div>
           </article>
         </div>
@@ -91,11 +96,10 @@ function SettingsContent() {
                 {row("File arsip terpakai", formatBytes(storage?.used_bytes ?? 0))}
                 {row("Kapasitas disk server", `${formatBytesBig(diskTotal)} (${usedPct}% terpakai)`)}
               </dl>
-              <div className="alert alert-light border small text-muted mb-0">
-                Untuk mengubah kuota, edit <code>MAX_UPLOAD_MB</code> di <code>backend/.env</code>{" "}
-                lalu restart backend. Daftar ekstensi yang diizinkan diatur di kode backend (
-                <code>src/files.rs</code>).
-              </div>
+              <Link href="/admin/settings/quota" className="btn btn-primary d-inline-flex align-items-center gap-2">
+                <i className="bi bi-pie-chart"></i>
+                Atur Kuota
+              </Link>
             </div>
           </article>
         </div>
@@ -123,7 +127,7 @@ function SettingsContent() {
               ))}
             </div>
           </div>
-          <div>
+          <div className="mb-3">
             <h3 className="h6 fw-semibold mb-2">Foto / Galeri</h3>
             <div className="d-flex flex-wrap gap-2">
               {(settings?.image_extensions ?? []).map((ext) => (
@@ -133,6 +137,10 @@ function SettingsContent() {
               ))}
             </div>
           </div>
+          <Link href="/admin/settings/extensions" className="btn btn-primary d-inline-flex align-items-center gap-2">
+            <i className="bi bi-plus-slash-minus"></i>
+            Kelola Ekstensi
+          </Link>
         </div>
       </article>
     </AppShell>

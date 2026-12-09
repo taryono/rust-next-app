@@ -60,6 +60,30 @@ Baru", hanya tampil untuk superadmin — role lain tidak melihatnya):
 - Endpoint: `GET/POST /api/folders`, `PUT/DELETE /api/folders/{id}`,
   `GET /api/folders/{id}/contents` (CRUD khusus superadmin).
 
+## Pengaturan (Profil, Kuota, Ekstensi)
+
+Halaman **Pengaturan** (`/admin/settings`, admin & superadmin) kini punya
+tombol di setiap kartu menuju halaman CRUD tersendiri — semua perubahan
+tersimpan di tabel `app_settings` (migrasi 007) dan **langsung berlaku tanpa
+restart** (menimpa default env `MAX_UPLOAD_MB` dan daftar ekstensi bawaan):
+
+- **Edit Profil** (`/admin/settings/profile`): user mengubah nama, email, dan
+  kata sandi sendiri (wajib sandi lama; email harus unik) — `PUT /api/auth/profile`.
+- **Atur Kuota** (`/admin/settings/quota`): sesuai desain "Atur Kuota
+  Penyimpanan" — kartu Alokasi Kuota Divisi menampilkan kapasitas hardisk
+  server (statvfs), pemakaian per folder induk/divisi (termasuk subfolder),
+  dan input kuota GB per divisi; **total alokasi divisi dibatasi maks 80%
+  kapasitas disk** (divalidasi UI + server). Kartu Kebijakan Sistem: maksimal
+  ukuran per file (MB), peringatan kapasitas penuh (%), masa simpan sampah
+  (hari — item Sampah melewati retensi dihapus permanen otomatis saat daftar
+  sampah dibuka). Endpoint: `GET /api/admin/storage`,
+  `PUT /api/admin/storage/quotas`, `PUT /api/admin/storage/policy`.
+- **Kelola Ekstensi** (`/admin/settings/extensions`): tambah/hapus ekstensi
+  dokumen & foto yang diizinkan; validasi upload (chunked maupun multipart)
+  memakai daftar efektif ini. Endpoint: `GET/PUT /api/admin/extensions`.
+- `GET /api/config` memberi batas upload efektif ke frontend agar validasi
+  sisi klien mengikuti kebijakan terbaru.
+
 ## Upload Chunked & Error Handling
 
 Upload dari UI berjalan **per potongan (chunk) 2 MB** agar file besar tidak berat dan

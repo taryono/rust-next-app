@@ -10,6 +10,7 @@ mod folders;
 mod handlers;
 mod models;
 mod roles;
+mod settings;
 mod trash;
 mod uploads;
 
@@ -82,6 +83,10 @@ async fn main() -> std::io::Result<()> {
         .execute(&pool)
         .await
         .expect("Gagal menjalankan migrasi folders");
+    sqlx::raw_sql(include_str!("../migrations/007_create_app_settings.sql"))
+        .execute(&pool)
+        .await
+        .expect("Gagal menjalankan migrasi app_settings");
 
     // Kolom tambahan (idempoten — dicek dulu lewat information_schema)
     add_column_if_missing(
@@ -166,6 +171,7 @@ async fn main() -> std::io::Result<()> {
                     .configure(handlers::routes)
                     .configure(crud::routes)
                     .configure(folders::routes)
+                    .configure(settings::routes)
                     .configure(admin::routes)
                     .configure(uploads::routes)
                     .configure(trash::routes),

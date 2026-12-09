@@ -133,26 +133,24 @@ pub async fn init_upload(
         ));
     }
 
-    // 1) Pengecekan ekstensi yang diizinkan
-    let allowed = if kind == "photo" {
-        files::is_allowed_image(&body.file_name)
+    // 1) Pengecekan ekstensi yang diizinkan (daftar efektif dari Pengaturan)
+    let ext = files::extension_of(&body.file_name);
+    let allowed_list = if kind == "photo" {
+        crate::settings::image_extensions(pool.as_ref()).await
     } else {
-        files::is_allowed_document(&body.file_name)
+        crate::settings::document_extensions(pool.as_ref()).await
     };
-    if !allowed {
-        let daftar = if kind == "photo" {
-            files::IMAGE_EXTENSIONS.join(", ")
-        } else {
-            files::DOCUMENT_EXTENSIONS.join(", ")
-        };
+    if !allowed_list.contains(&ext) {
         return Err(AppError::UnsupportedFileType(format!(
-            "Ekstensi file '{}' tidak diizinkan. Yang diizinkan: {daftar}",
-            body.file_name
+            "Ekstensi file '{}' tidak diizinkan. Yang diizinkan: {}",
+            body.file_name,
+            allowed_list.join(", ")
         )));
     }
 
-    // 2) Pengecekan kapasitas maksimal
-    let max_bytes = config.max_upload_mb * 1024 * 1024;
+    // 2) Pengecekan kapasitas maksimal (batas efektif dari Pengaturan)
+    let max_mb = crate::settings::effective_max_upload_mb(pool.as_ref(), &config).await;
+    let max_bytes = max_mb * 1024 * 1024;
     if body.file_size <= 0 {
         return Err(AppError::BadRequest("Ukuran file tidak valid".into()));
     }
@@ -160,7 +158,7 @@ pub async fn init_upload(
         return Err(AppError::PayloadTooLarge(format!(
             "Ukuran file {} MB melebihi batas maksimal {} MB",
             body.file_size / (1024 * 1024),
-            config.max_upload_mb
+            max_mb
         )));
     }
 

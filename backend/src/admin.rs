@@ -540,7 +540,7 @@ fn require_view_all(auth: &AuthUser) -> AppResult<()> {
 }
 
 /// (total, free) byte dari filesystem tempat folder uploads berada.
-fn disk_usage(path: &str) -> Option<(u64, u64)> {
+pub(crate) fn disk_usage(path: &str) -> Option<(u64, u64)> {
     let cpath = std::ffi::CString::new(path).ok()?;
     unsafe {
         let mut stat: libc::statvfs = std::mem::zeroed();
@@ -889,16 +889,10 @@ pub async fn admin_settings(
         .fetch_one(pool.as_ref())
         .await?;
     Ok(HttpResponse::Ok().json(AdminSettings {
-        max_upload_mb: config.max_upload_mb,
+        max_upload_mb: crate::settings::effective_max_upload_mb(pool.as_ref(), &config).await,
         chunk_size_mb: CHUNK_SIZE / (1024 * 1024),
-        document_extensions: files::DOCUMENT_EXTENSIONS
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
-        image_extensions: files::IMAGE_EXTENSIONS
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
+        document_extensions: crate::settings::document_extensions(pool.as_ref()).await,
+        image_extensions: crate::settings::image_extensions(pool.as_ref()).await,
         storage: StorageInfo {
             used_bytes: used_docs + used_photos,
             disk_total_bytes: disk_total,
