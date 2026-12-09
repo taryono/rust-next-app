@@ -410,7 +410,7 @@ pub async fn admin_dashboard(
         "SELECT COALESCE(u.name, a.user_email) AS name, COUNT(*) AS c FROM audit_logs a \
          LEFT JOIN users u ON u.id = a.user_id \
          WHERE a.action IN {UPLOAD_ACTIONS} AND a.created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') \
-         GROUP BY name ORDER BY c DESC LIMIT 5"
+         GROUP BY COALESCE(u.name, a.user_email) ORDER BY c DESC LIMIT 5"
     ))
     .fetch_all(pool_ref)
     .await?;
@@ -419,7 +419,7 @@ pub async fn admin_dashboard(
         top = sqlx::query_as(&format!(
             "SELECT COALESCE(u.name, a.user_email) AS name, COUNT(*) AS c FROM audit_logs a \
              LEFT JOIN users u ON u.id = a.user_id \
-             WHERE a.action IN {UPLOAD_ACTIONS} GROUP BY name ORDER BY c DESC LIMIT 5"
+             WHERE a.action IN {UPLOAD_ACTIONS} GROUP BY COALESCE(u.name, a.user_email) ORDER BY c DESC LIMIT 5"
         ))
         .fetch_all(pool_ref)
         .await?;
