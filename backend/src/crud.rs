@@ -167,7 +167,9 @@ pub async fn stats(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<Http
 // ================= DOCUMENTS =================
 
 const DOC_SELECT: &str =
-    "SELECT d.*, u.name AS owner_name FROM documents d JOIN users u ON u.id = d.user_id";
+    "SELECT d.*, u.name AS owner_name, f.name AS folder_name \
+     FROM documents d JOIN users u ON u.id = d.user_id \
+     LEFT JOIN folders f ON f.id = d.folder_id";
 
 pub(crate) async fn find_document(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Document> {
     let doc: Option<Document> = sqlx::query_as(&format!("{DOC_SELECT} WHERE d.id = ? AND d.deleted_at IS NULL"))
@@ -198,31 +200,49 @@ pub async fn list_documents(
 ) -> AppResult<HttpResponse> {
     let search = query.get("search").cloned().unwrap_or_default();
     let category = query.get("category").cloned().unwrap_or_default();
+    // Filter folder: "" = semua, "none" = tanpa folder, selain itu id folder.
+    let folder = query.get("folder").cloned().unwrap_or_default();
     let like = format!("%{search}%");
-    let docs: Vec<Document> = if auth.can_view_all() {
-        sqlx::query_as(&format!(
-            "{DOC_SELECT} WHERE d.deleted_at IS NULL AND (d.title LIKE ? OR d.file_name LIKE ?) \
-             AND (? = '' OR d.category = ?) ORDER BY d.created_at DESC"
-        ))
-        .bind(&like)
-        .bind(&like)
-        .bind(&category)
-        .bind(&category)
-        .fetch_all(pool.as_ref())
-        .await?
-    } else {
-        sqlx::query_as(&format!(
-            "{DOC_SELECT} WHERE d.deleted_at IS NULL AND d.user_id = ? AND (d.title LIKE ? OR d.file_name LIKE ?) \
-             AND (? = '' OR d.category = ?) ORDER BY d.created_at DESC"
-        ))
-        .bind(&auth.id)
-        .bind(&like)
-        .bind(&like)
-        .bind(&category)
-        .bind(&category)
-        .fetch_all(pool.as_ref())
-        .await?
+    let folder_clause = match folder.as_str() {
+        "" => "",
+        "none" => " AND d.folder_id IS NULL",
+        _ => " AND d.folder_id = ?",
     };
+    let sql_all = format!(
+        "{DOC_SELECT} WHERE d.deleted_at IS NULL AND (d.title LIKE ? OR d.file_name LIKE ?) \
+         AND (? = '' OR d.category = ?){folder_clause} ORDER BY d.created_at DESC"
+    );
+    let sql_own = format!(
+        "{DOC_SELECT} WHERE d.deleted_at IS NULL AND d.user_id = ? AND (d.title LIKE ? OR d.file_name LIKE ?) \
+         AND (? = '' OR d.category = ?){folder_clause} ORDER BY d.created_at DESC"
+    );
+    let mut docs: Vec<Document> = if auth.can_view_all() {
+        let mut q = sqlx::query_as(&sql_all).bind(&like).bind(&like).bind(&category).bind(&category);
+        if folder != "" && folder != "none" {
+            q = q.bind(&folder);
+        }
+        q.fetch_all(pool.as_ref()).await?
+    } else {
+        let mut q = sqlx::query_as(&sql_own)
+            .bind(&auth.id)
+            .bind(&like)
+            .bind(&like)
+            .bind(&category)
+            .bind(&category);
+        if folder != "" && folder != "none" {
+            q = q.bind(&folder);
+        }
+        q.fetch_all(pool.as_ref()).await?
+    };
+    // Dokumen di folder terbatas tidak tampil ke user yang tidak punya akses
+    // (kecuali pemilik dokumen dan superadmin).
+    if !auth.is_superadmin() {
+        let accessible = crate::folders::list_accessible_folders(pool.as_ref(), &auth).await?;
+        docs.retain(|d| match &d.folder_id {
+            None => true,
+            Some(fid) => d.user_id == auth.id || accessible.iter().any(|f| &f.id == fid),
+        });
+    }
     Ok(HttpResponse::Ok().json(docs))
 }
 
@@ -252,10 +272,36 @@ pub async fn create_document(
     let description = fields.get("description").cloned();
     let category = files::category_of(&file.original_name).to_string();
 
+    // Folder tujuan opsional: harus ada, boleh diakses user, dan kuotanya cukup.
+    let folder_id = fields
+        .get("folder_id")
+        .filter(|v| !v.trim().is_empty())
+        .cloned();
+    if let Some(fid) = &folder_id {
+        let exists: Option<String> = sqlx::query_scalar("SELECT id FROM folders WHERE id = ?")
+            .bind(fid)
+            .fetch_optional(pool.as_ref())
+            .await?;
+        if exists.is_none() {
+            let _ = std::fs::remove_file(&file.saved_path);
+            return Err(AppError::BadRequest("Folder tujuan tidak ditemukan".into()));
+        }
+        if !crate::folders::can_access_folder(pool.as_ref(), &auth, fid).await? {
+            let _ = std::fs::remove_file(&file.saved_path);
+            return Err(AppError::Forbidden(
+                "Kamu tidak punya akses upload ke folder ini".into(),
+            ));
+        }
+        if let Err(e) = crate::folders::check_folder_quota(pool.as_ref(), fid, file.size).await {
+            let _ = std::fs::remove_file(&file.saved_path);
+            return Err(e);
+        }
+    }
+
     let id = Uuid::new_v4().to_string();
     sqlx::query(
-        "INSERT INTO documents (id, user_id, title, description, file_name, file_path, file_type, category, file_size) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO documents (id, user_id, title, description, file_name, file_path, file_type, category, file_size, folder_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&auth.id)
@@ -266,6 +312,7 @@ pub async fn create_document(
     .bind(&file.content_type)
     .bind(&category)
     .bind(file.size)
+    .bind(&folder_id)
     .execute(pool.as_ref())
     .await?;
 

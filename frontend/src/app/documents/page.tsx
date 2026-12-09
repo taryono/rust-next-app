@@ -4,10 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
 import { ErrorAlert, PageHeader } from "@/components/arsipku-ui";
-import FilePreview from "@/components/FilePreview";
-import UploadProgressBar from "@/components/UploadProgress";
 import { fileUrl } from "@/lib/api";
-import { chunkedUpload, type UploadProgress } from "@/lib/upload";
+import { chunkedUpload, validateFile } from "@/lib/upload";
 import { useAuthStore } from "@/store/auth";
 import {
   apiError,
@@ -17,9 +15,50 @@ import {
   DOCUMENT_ACCEPT,
   formatBytes,
   listDocuments,
+  listFolders,
   updateDocument,
   type DocumentItem,
+  type FolderItem,
 } from "@/lib/services";
+
+type QueueStatus = "ready" | "uploading" | "done" | "error";
+
+interface QueueItem {
+  id: string;
+  file: File;
+  status: QueueStatus;
+  percent: number;
+  error?: string;
+  doc?: DocumentItem;
+}
+
+function fileIcon(fileName: string): { icon: string; cls: string } {
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "pdf") return { icon: "bi-file-earmark-pdf", cls: "file-ico-pdf" };
+  if (["xls", "xlsx", "csv", "ods"].includes(ext))
+    return { icon: "bi-file-earmark-spreadsheet", cls: "file-ico-sheet" };
+  if (["doc", "docx", "odt", "rtf"].includes(ext))
+    return { icon: "bi-file-earmark-word", cls: "file-ico-doc" };
+  if (["jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff"].includes(ext))
+    return { icon: "bi-file-image", cls: "file-ico-img" };
+  if (["zip", "rar", "7z"].includes(ext)) return { icon: "bi-file-zip", cls: "file-ico-default" };
+  if (["mp3", "wav"].includes(ext)) return { icon: "bi-file-music", cls: "file-ico-default" };
+  if (["mp4", "mov", "avi"].includes(ext)) return { icon: "bi-file-play", cls: "file-ico-default" };
+  return { icon: "bi-file-earmark", cls: "file-ico-default" };
+}
+
+function StatusBadge({ item }: { item: QueueItem }) {
+  switch (item.status) {
+    case "ready":
+      return <span className="badge bg-success-subtle text-success">Siap</span>;
+    case "uploading":
+      return <span className="badge bg-primary">Mengunggah {item.percent}%</span>;
+    case "done":
+      return <span className="badge bg-success">Selesai</span>;
+    case "error":
+      return <span className="badge bg-danger">Gagal</span>;
+  }
+}
 
 function DocumentsContent() {
   const currentUser = useAuthStore((s) => s.user);
@@ -27,21 +66,25 @@ function DocumentsContent() {
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<DocumentItem | null>(null);
-  const [progress, setProgress] = useState<UploadProgress | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [lastUploaded, setLastUploaded] = useState<DocumentItem | null>(null);
+
+  // Folder/direktori: folder yang boleh diakses user ini + pilihan tujuan/filter
+  const [folders, setFolders] = useState<FolderItem[]>([]);
+  const [targetFolder, setTargetFolder] = useState("");
+  const [folderFilter, setFolderFilter] = useState("");
+
+  // Antrean unggah (desain baru: drag & drop + antrean berkas)
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [note, setNote] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async (q = "", cat = "") => {
+  const load = useCallback(async (q = "", cat = "", fol = "") => {
     try {
-      setDocs(await listDocuments(q, cat));
+      setDocs(await listDocuments(q, cat, fol));
     } catch (e) {
       setError(apiError(e));
     }
@@ -49,56 +92,91 @@ function DocumentsContent() {
 
   useEffect(() => {
     load();
+    listFolders()
+      .then(setFolders)
+      .catch(() => setFolders([]));
   }, [load]);
 
-  async function onUpload(e: React.FormEvent) {
-    e.preventDefault();
-    if (!file) {
-      setError("Pilih file dulu");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setUploadError(null);
-    setLastUploaded(null);
-    setProgress({
-      percent: 0,
-      uploadedBytes: 0,
-      totalBytes: file.size,
-      currentChunk: 0,
-      totalChunks: Math.max(1, Math.ceil(file.size / (2 * 1024 * 1024))),
+  function addFiles(files: FileList | File[]) {
+    const items: QueueItem[] = Array.from(files).map((file) => {
+      const base: QueueItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        status: "ready",
+        percent: 0,
+      };
+      try {
+        validateFile(file, "document");
+        return base;
+      } catch (e) {
+        return { ...base, status: "error" as QueueStatus, error: e instanceof Error ? e.message : "File tidak valid" };
+      }
     });
+    setQueue((prev) => [...prev, ...items]);
+  }
+
+  function removeItem(id: string) {
+    setQueue((prev) => prev.filter((i) => i.id !== id));
+  }
+
+  function patchItem(id: string, patch: Partial<QueueItem>) {
+    setQueue((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  }
+
+  async function startUpload() {
+    const pending = queue.filter((i) => i.status === "ready");
+    if (pending.length === 0) return;
+    setUploading(true);
     const controller = new AbortController();
     abortRef.current = controller;
-    try {
-      const doc = await chunkedUpload<DocumentItem>({
-        kind: "document",
-        file,
-        title,
-        description,
-        signal: controller.signal,
-        onProgress: setProgress,
-      });
-      setLastUploaded(doc);
-      setTitle("");
-      setDescription("");
-      setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
-      await load(search, category);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : apiError(err));
-    } finally {
-      setBusy(false);
-      setProgress(null);
-      abortRef.current = null;
+    let anyDone = false;
+    for (const item of pending) {
+      if (controller.signal.aborted) break;
+      patchItem(item.id, { status: "uploading", percent: 0 });
+      try {
+        const doc = await chunkedUpload<DocumentItem>({
+          kind: "document",
+          file: item.file,
+          title: "",
+          description: note,
+          folderId: targetFolder || undefined,
+          signal: controller.signal,
+          onProgress: (p) => patchItem(item.id, { percent: p.percent }),
+        });
+        patchItem(item.id, { status: "done", percent: 100, doc });
+        anyDone = true;
+      } catch (err) {
+        if (controller.signal.aborted) {
+          patchItem(item.id, { status: "ready", percent: 0 });
+          break;
+        }
+        patchItem(item.id, {
+          status: "error",
+          error: err instanceof Error ? err.message : apiError(err),
+        });
+      }
+    }
+    setUploading(false);
+    abortRef.current = null;
+    if (anyDone) await load(search, category, folderFilter);
+  }
+
+  function onBatal() {
+    if (uploading) {
+      abortRef.current?.abort();
+    } else {
+      setQueue([]);
+      setNote("");
     }
   }
+
+  const readyCount = queue.filter((i) => i.status === "ready").length;
 
   async function onDelete(doc: DocumentItem) {
     if (!confirm(`Hapus dokumen "${doc.title}"?`)) return;
     try {
       await deleteDocument(doc.id);
-      await load(search, category);
+      await load(search, category, folderFilter);
     } catch (e) {
       setError(apiError(e));
     }
@@ -110,7 +188,7 @@ function DocumentsContent() {
     try {
       await updateDocument(editing.id, editing.title, editing.description ?? "");
       setEditing(null);
-      await load(search, category);
+      await load(search, category, folderFilter);
     } catch (e) {
       setError(apiError(e));
     }
@@ -126,74 +204,206 @@ function DocumentsContent() {
 
       {error && <ErrorAlert message={error} onClose={() => setError(null)} />}
 
+      {/* ===== Unggah Dokumen (drag & drop + antrean) ===== */}
       <div className="card card-arsip mb-4">
-        <div className="card-header fw-semibold">Unggah Dokumen</div>
-        <div className="card-body">
-          <form onSubmit={onUpload} className="row g-3">
-            <div className="col-md-4">
-              <label className="form-label fw-semibold">Judul</label>
-              <input
-                className="form-control"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Kosongkan untuk pakai nama file"
-              />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label fw-semibold">Deskripsi</label>
-              <input
-                className="form-control"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Deskripsi singkat (opsional)"
-              />
-            </div>
-            <div className="col-md-3">
-              <label className="form-label fw-semibold">File</label>
+        <div className="card-body p-4">
+          <div className="row g-4">
+            {/* Kiri: pilih berkas & tujuan */}
+            <div className="col-lg-7">
+              <h2 className="h5 mb-1">Pilih Berkas &amp; Tujuan</h2>
+              <p className="text-muted small">
+                Format didukung: pdf, doc, docx, xls, xlsx, csv, ppt, txt, jpg, png, zip,
+                mp3, mp4, dan lainnya (maks 100 MB/file)
+              </p>
+
+              <div
+                className={`dropzone text-center px-3 py-5 mb-3 ${dragging ? "drag" : ""}`}
+                role="button"
+                tabIndex={0}
+                aria-label="Pilih berkas untuk diunggah"
+                onClick={() => fileRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  addFiles(e.dataTransfer.files);
+                }}
+              >
+                <i className="bi bi-cloud-arrow-up display-5 text-primary d-block mb-2"></i>
+                <div className="fw-semibold">Tarik dan lepas berkas di sini</div>
+                <div className="text-muted small">
+                  atau klik untuk menelusuri berkas dari komputer Anda
+                </div>
+              </div>
               <input
                 ref={fileRef}
                 type="file"
-                className="form-control"
+                multiple
                 accept={DOCUMENT_ACCEPT}
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                required
+                className="d-none"
+                onChange={(e) => {
+                  if (e.target.files) addFiles(e.target.files);
+                  e.target.value = "";
+                }}
               />
-              <div className="form-text">
-                PDF, Office, OpenDocument, gambar, arsip, data, audio &amp; video. Maks 100 MB.
+
+              <div className="mb-3">
+                <label className="form-label fw-semibold" htmlFor="upload-folder">
+                  Folder Tujuan
+                </label>
+                <select
+                  id="upload-folder"
+                  className="form-select"
+                  value={targetFolder}
+                  onChange={(e) => setTargetFolder(e.target.value)}
+                >
+                  <option value="">/ (tanpa folder)</option>
+                  {folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.path}
+                      {f.quota_gb != null ? ` (kuota ${f.quota_gb} GB)` : ""}
+                    </option>
+                  ))}
+                </select>
+                <div className="form-text">
+                  Hanya folder sesuai izin akses role kamu yang tampil di sini.
+                </div>
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label fw-semibold" htmlFor="upload-note">
+                  Catatan Unggahan (Opsional)
+                </label>
+                <input
+                  id="upload-note"
+                  className="form-control"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Contoh: Lampiran revisi laporan keuangan kuartal 4"
+                />
+                <div className="form-text">
+                  Catatan dipakai sebagai deskripsi untuk semua berkas dalam antrean ini.
+                </div>
+              </div>
+
+              <div className="d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={onBatal}
+                  disabled={queue.length === 0 && !uploading}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary d-inline-flex align-items-center gap-2"
+                  onClick={startUpload}
+                  disabled={uploading || readyCount === 0}
+                >
+                  {uploading ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm"></span>
+                      Mengunggah…
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-upload"></i>
+                      Mulai Unggah
+                    </>
+                  )}
+                </button>
               </div>
             </div>
-            <div className="col-md-1 d-flex align-items-end">
-              <button className="btn btn-primary w-100" disabled={busy} title="Unggah">
-                {busy ? (
-                  <span className="spinner-border spinner-border-sm"></span>
-                ) : (
-                  <i className="bi bi-upload"></i>
+
+            {/* Kanan: antrean berkas */}
+            <div className="col-lg-5">
+              <div className="d-flex align-items-center justify-content-between mb-1">
+                <h2 className="h5 mb-0">Antrean Berkas</h2>
+                <i className="bi bi-list-ul text-primary"></i>
+              </div>
+              <p className="text-muted small">
+                {queue.length === 0
+                  ? "Belum ada berkas dipilih"
+                  : `${queue.length} berkas dalam antrean`}
+              </p>
+
+              <div className="d-flex flex-column gap-2">
+                {queue.length === 0 && (
+                  <div className="border rounded p-4 text-center text-muted small">
+                    <i className="bi bi-inbox display-6 d-block mb-2"></i>
+                    Pilih atau jatuhkan berkas — berkas akan tampil di sini sebelum
+                    diunggah.
+                  </div>
                 )}
-              </button>
+                {queue.map((item) => {
+                  const fi = fileIcon(item.file.name);
+                  const isImage = item.doc && item.doc.category === "image";
+                  return (
+                    <div key={item.id} className="border rounded p-2 d-flex align-items-center gap-3 bg-white">
+                      {isImage && item.doc ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={fileUrl(item.doc.file_path)}
+                          alt={item.file.name}
+                          className="rounded flex-shrink-0"
+                          style={{ width: 44, height: 44, objectFit: "cover" }}
+                        />
+                      ) : (
+                        <span className={`file-ico ${fi.cls}`}>
+                          <i className={`bi ${fi.icon}`}></i>
+                        </span>
+                      )}
+                      <div className="flex-grow-1 min-w-0" style={{ minWidth: 0 }}>
+                        <div className="fw-semibold text-truncate small">{item.file.name}</div>
+                        <div className="text-muted small">
+                          {formatBytes(item.file.size)}
+                          {item.status === "uploading" && (
+                            <span className="ms-2" style={{ width: 90, display: "inline-block", verticalAlign: "middle" }}>
+                              <span className="progress" style={{ height: 6 }}>
+                                <span
+                                  className="progress-bar"
+                                  style={{ width: `${item.percent}%`, background: "#780026" }}
+                                ></span>
+                              </span>
+                            </span>
+                          )}
+                          {item.status === "error" && item.error && (
+                            <span className="text-danger d-block text-truncate">{item.error}</span>
+                          )}
+                        </div>
+                      </div>
+                      <StatusBadge item={item} />
+                      {!uploading && item.status !== "uploading" && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-link text-muted p-0"
+                          aria-label={`Hapus ${item.file.name} dari antrean`}
+                          onClick={() => removeItem(item.id)}
+                        >
+                          <i className="bi bi-x-lg"></i>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </form>
+          </div>
         </div>
       </div>
 
-      {(busy || uploadError) && (
-        <UploadProgressBar
-          fileName={file?.name ?? lastUploaded?.file_name ?? ""}
-          progress={progress}
-          error={uploadError}
-          onCancel={() => abortRef.current?.abort()}
-        />
-      )}
-
-      {lastUploaded && !busy && (
-        <FilePreview
-          filePath={lastUploaded.file_path}
-          fileName={lastUploaded.file_name}
-          category={lastUploaded.category}
-          fileSize={lastUploaded.file_size}
-          title={lastUploaded.title}
-        />
-      )}
-
+      {/* ===== Cari & filter ===== */}
       <div className="input-group mb-3" style={{ maxWidth: 560 }}>
         <span className="input-group-text">
           <i className="bi bi-search"></i>
@@ -204,7 +414,7 @@ function DocumentsContent() {
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            load(e.target.value, category);
+            load(e.target.value, category, folderFilter);
           }}
         />
       </div>
@@ -217,13 +427,37 @@ function DocumentsContent() {
             className={`chip-filter ${category === c.value ? "active" : ""}`}
             onClick={() => {
               setCategory(c.value);
-              load(search, c.value);
+              load(search, c.value, folderFilter);
             }}
           >
             <i className={`bi ${c.icon} me-1`}></i>
             {c.label}
           </button>
         ))}
+      </div>
+
+      <div className="d-flex align-items-center gap-2 mb-3">
+        <label className="form-label fw-semibold mb-0" htmlFor="folder-filter">
+          <i className="bi bi-folder2-open me-1"></i>Folder
+        </label>
+        <select
+          id="folder-filter"
+          className="form-select"
+          style={{ maxWidth: 320 }}
+          value={folderFilter}
+          onChange={(e) => {
+            setFolderFilter(e.target.value);
+            load(search, category, e.target.value);
+          }}
+        >
+          <option value="">Semua folder</option>
+          <option value="none">Tanpa folder</option>
+          {folders.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.path}
+            </option>
+          ))}
+        </select>
       </div>
 
       {editing && (
@@ -267,6 +501,7 @@ function DocumentsContent() {
               <tr>
                 <th>Judul</th>
                 <th>File</th>
+                <th>Folder</th>
                 {showOwner && <th>Pemilik</th>}
                 <th>Ukuran</th>
                 <th>Diunggah</th>
@@ -276,7 +511,7 @@ function DocumentsContent() {
             <tbody>
               {docs.length === 0 && (
                 <tr>
-                  <td colSpan={showOwner ? 6 : 5} className="text-center text-muted py-4">
+                  <td colSpan={showOwner ? 7 : 6} className="text-center text-muted py-4">
                     Belum ada dokumen. Unggah dokumen pertamamu di atas.
                   </td>
                 </tr>
@@ -291,6 +526,16 @@ function DocumentsContent() {
                     {d.description && <div className="text-muted small">{d.description}</div>}
                   </td>
                   <td className="font-monospace small">{d.file_name}</td>
+                  <td>
+                    {d.folder_name ? (
+                      <span className="badge bg-primary-subtle text-primary">
+                        <i className="bi bi-folder2 me-1"></i>
+                        {d.folder_name}
+                      </span>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
                   {showOwner && <td>{d.owner_name ?? "-"}</td>}
                   <td>{formatBytes(d.file_size)}</td>
                   <td>{new Date(d.created_at).toLocaleDateString("id-ID")}</td>

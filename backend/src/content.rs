@@ -16,6 +16,8 @@ pub struct Document {
     pub file_path: String,
     pub file_type: String,
     pub category: String,
+    pub folder_id: Option<String>,
+    pub folder_name: Option<String>,
     pub file_size: i64,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,

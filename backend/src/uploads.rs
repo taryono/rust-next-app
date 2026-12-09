@@ -23,6 +23,7 @@ struct UploadSession {
     user_id: String,
     kind: String,
     album_id: Option<String>,
+    folder_id: Option<String>,
     file_name: String,
     file_size: i64,
     title: Option<String>,
@@ -36,6 +37,7 @@ struct UploadSession {
 pub struct InitRequest {
     pub kind: String, // "document" | "photo"
     pub album_id: Option<String>,
+    pub folder_id: Option<String>,
     pub file_name: String,
     pub file_size: i64,
     pub title: Option<String>,
@@ -176,19 +178,46 @@ pub async fn init_upload(
         }
     }
 
+    // Untuk dokumen: folder tujuan opsional — harus ada, boleh diakses, kuota cukup.
+    let folder_id = if kind == "document" {
+        match body.folder_id.as_deref().filter(|v| !v.trim().is_empty()) {
+            Some(fid) => {
+                let exists: Option<String> =
+                    sqlx::query_scalar("SELECT id FROM folders WHERE id = ?")
+                        .bind(fid)
+                        .fetch_optional(pool.as_ref())
+                        .await?;
+                if exists.is_none() {
+                    return Err(AppError::BadRequest("Folder tujuan tidak ditemukan".into()));
+                }
+                if !crate::folders::can_access_folder(pool.as_ref(), &auth, fid).await? {
+                    return Err(AppError::Forbidden(
+                        "Kamu tidak punya akses upload ke folder ini".into(),
+                    ));
+                }
+                crate::folders::check_folder_quota(pool.as_ref(), fid, body.file_size).await?;
+                Some(fid.to_string())
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+
     let id = Uuid::new_v4().to_string();
     std::fs::create_dir_all(TMP_DIR).map_err(|e| AppError::Internal(e.to_string()))?;
     let temp_path = format!("{TMP_DIR}/{id}.part");
     std::fs::File::create(&temp_path).map_err(|e| AppError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO upload_sessions (id, user_id, kind, album_id, file_name, file_size, title, description, temp_path) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO upload_sessions (id, user_id, kind, album_id, folder_id, file_name, file_size, title, description, temp_path) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&auth.id)
     .bind(kind)
     .bind(&body.album_id)
+    .bind(&folder_id)
     .bind(&body.file_name)
     .bind(body.file_size)
     .bind(&body.title)
@@ -335,8 +364,8 @@ pub async fn complete_upload(
         let category = files::category_of(&session.file_name).to_string();
         let content_type = content_type_of(&session.file_name);
         sqlx::query(
-            "INSERT INTO documents (id, user_id, title, description, file_name, file_path, file_type, category, file_size) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO documents (id, user_id, title, description, file_name, file_path, file_type, category, file_size, folder_id) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&new_id)
         .bind(&auth.id)
@@ -347,6 +376,7 @@ pub async fn complete_upload(
         .bind(&content_type)
         .bind(&category)
         .bind(session.file_size)
+        .bind(&session.folder_id)
         .execute(pool.as_ref())
         .await?;
         log_action(

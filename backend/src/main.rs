@@ -6,6 +6,7 @@ mod content;
 mod crud;
 mod errors;
 mod files;
+mod folders;
 mod handlers;
 mod models;
 mod roles;
@@ -77,6 +78,10 @@ async fn main() -> std::io::Result<()> {
         .execute(&pool)
         .await
         .expect("Gagal menjalankan migrasi roles");
+    sqlx::raw_sql(include_str!("../migrations/006_create_folders.sql"))
+        .execute(&pool)
+        .await
+        .expect("Gagal menjalankan migrasi folders");
 
     // Kolom tambahan (idempoten — dicek dulu lewat information_schema)
     add_column_if_missing(
@@ -106,6 +111,21 @@ async fn main() -> std::io::Result<()> {
         "photos",
         "deleted_at",
         "ALTER TABLE photos ADD COLUMN deleted_at DATETIME NULL",
+    )
+    .await;
+    // Folder tujuan dokumen (direktori) + folder pada sesi upload chunked
+    add_column_if_missing(
+        &pool,
+        "documents",
+        "folder_id",
+        "ALTER TABLE documents ADD COLUMN folder_id CHAR(36) NULL",
+    )
+    .await;
+    add_column_if_missing(
+        &pool,
+        "upload_sessions",
+        "folder_id",
+        "ALTER TABLE upload_sessions ADD COLUMN folder_id CHAR(36) NULL",
     )
     .await;
 
@@ -145,12 +165,19 @@ async fn main() -> std::io::Result<()> {
                 web::scope("/api")
                     .configure(handlers::routes)
                     .configure(crud::routes)
+                    .configure(folders::routes)
                     .configure(admin::routes)
                     .configure(uploads::routes)
                     .configure(trash::routes),
             )
             // File unggahan disajikan statis di /uploads/*
-            .service(actix_files::Files::new("/uploads", crud::UPLOAD_DIR))
+            // Paksa inline: tanpa ini actix-files menyajikan PDF sebagai
+            // attachment sehingga browser langsung mengunduh (dialog simpan
+            // file muncul) saat halaman mencoba mem-preview-nya.
+            .service(
+                actix_files::Files::new("/uploads", crud::UPLOAD_DIR)
+                    .mime_override(|_| actix_web::http::header::DispositionType::Inline),
+            )
     })
     .bind(bind)?
     .run()

@@ -10,6 +10,8 @@ export interface DocumentItem {
   file_path: string;
   file_type: string;
   category: string;
+  folder_id: string | null;
+  folder_name: string | null;
   file_size: number;
   created_at: string;
   updated_at: string;
@@ -84,9 +86,9 @@ export function apiError(error: unknown): string {
 export const getStats = () => api.get<Stats>("/stats").then((r) => r.data);
 
 // ---------- Documents ----------
-export const listDocuments = (search = "", category = "") =>
+export const listDocuments = (search = "", category = "", folder = "") =>
   api
-    .get<DocumentItem[]>("/documents", { params: { search, category } })
+    .get<DocumentItem[]>("/documents", { params: { search, category, folder } })
     .then((r) => r.data);
 
 export const createDocument = (form: FormData) =>
@@ -180,6 +182,54 @@ export const setUserRole = (id: string, role: string) =>
 export const deleteUser = (id: string) => api.delete(`/admin/users/${id}`);
 
 // ---------- Log audit (superadmin) ----------
+// ---------- Folder/direktori dokumen ----------
+
+export interface FolderItem {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  path: string;
+  quota_gb: number | null;
+  file_count: number;
+  total_bytes: number;
+  roles: RoleItem[];
+  created_at: string;
+}
+
+export interface FolderContents {
+  folder: FolderItem;
+  subfolders: FolderItem[];
+  documents: DocumentItem[];
+}
+
+export const listFolders = () =>
+  api.get<FolderItem[]>("/folders").then((r) => r.data);
+
+export const createFolder = (payload: {
+  name: string;
+  parent_id: string | null;
+  quota_gb: number | null;
+  role_ids: string[];
+}) => api.post<FolderItem>("/folders", payload).then((r) => r.data);
+
+export const updateFolder = (
+  id: string,
+  payload: {
+    name: string;
+    parent_id: string | null;
+    quota_gb: number | null;
+    role_ids: string[];
+  },
+) => api.put<FolderItem>(`/folders/${id}`, payload).then((r) => r.data);
+
+export const deleteFolder = (id: string) =>
+  api.delete(`/folders/${id}`).then(() => undefined);
+
+export const getFolderContents = (id: string) =>
+  api.get<FolderContents>(`/folders/${id}/contents`).then((r) => r.data);
+
+// ---------- Audit logs ----------
+
 export interface AuditLog {
   id: string;
   user_id: string | null;

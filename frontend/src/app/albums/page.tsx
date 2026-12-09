@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
 import AppShell from "@/components/AppShell";
+import FolderManager from "@/components/FolderManager";
 import { EmptyState, ErrorAlert, PageHeader } from "@/components/arsipku-ui";
+import { useAuthStore } from "@/store/auth";
 import {
   apiError,
   createAlbum,
@@ -15,6 +17,7 @@ import {
 } from "@/lib/services";
 
 function AlbumsContent() {
+  const isSuperadmin = useAuthStore((s) => s.user?.role === "superadmin");
   const [albums, setAlbums] = useState<Album[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -74,6 +77,9 @@ function AlbumsContent() {
         subtitle="Buat album dan kelompokkan foto berdasarkan tema."
         icon="bi-collection"
       />
+
+      {/* Manajemen folder dokumen — hanya tampil untuk superadmin */}
+      {isSuperadmin && <FolderManager />}
 
       {error && <ErrorAlert message={error} onClose={() => setError(null)} />}
 

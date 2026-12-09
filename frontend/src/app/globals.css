@@ -254,6 +254,37 @@ h1, h2, h3, h4, h5, h6,
   transform: rotate(-90deg);
 }
 
+/* Zona drag & drop unggah dokumen */
+.dropzone {
+  border: 2px dashed #e5b8be;
+  background: #fff5f5;
+  border-radius: 0.75rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.dropzone:hover,
+.dropzone.drag {
+  border-color: #780026;
+  background: #ffe9ea;
+}
+
+/* Ikon berkas pada antrean unggah */
+.file-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+.file-ico-pdf { background: #fdecec; color: #c0392b; }
+.file-ico-sheet { background: #e6f4ea; color: #137333; }
+.file-ico-doc { background: #e8f0fe; color: #1a56db; }
+.file-ico-img { background: #f3e8fd; color: #7c3aed; }
+.file-ico-default { background: #ffe9ea; color: #780026; }
+
 /* Progress upload */
 .progress-arsip {
   height: 1rem;
@@ -265,3 +296,7 @@ h1, h2, h3, h4, h5, h6,
 .progress-arsip .progress-bar.done {
   background: var(--arsip-green);
 }
+
+/* Baris folder pada Struktur Direktori */
+.folder-row { cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+.folder-row:hover { background: #fff5f5; border-color: #780026 !important; }

@@ -61,6 +61,7 @@ export interface ChunkedUploadOptions {
   title?: string;
   description?: string;
   albumId?: string;
+  folderId?: string;
   onProgress?: (p: UploadProgress) => void;
   signal?: AbortSignal;
 }
@@ -80,6 +81,7 @@ export async function chunkedUpload<T = DocumentItem | Photo>(
     .post<InitResponse>("/uploads/init", {
       kind,
       album_id: opts.albumId ?? null,
+      folder_id: opts.folderId ?? null,
       file_name: file.name,
       file_size: file.size,
       title: opts.title ?? null,

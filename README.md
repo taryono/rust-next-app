@@ -42,6 +42,24 @@ JWT dan pemeriksaan izin. Superadmin mengelola semuanya dari halaman **Pengguna*
 CRUD user (buat user baru, edit nama/email/roles, hapus). Menu **Pengguna** di top
 menu hanya tampil untuk superadmin.
 
+## Folder / Direktori Dokumen
+
+Superadmin mengelola folder dokumen di halaman **Album** (bagian "Buat Folder
+Baru", hanya tampil untuk superadmin — role lain tidak melihatnya):
+
+- **Detail Direktori**: nama folder, lokasi induk (folder bisa bersarang,
+  path tampil sebagai `/Keuangan/2026`), batas kuota (GB), dan role yang
+  diizinkan ("divisi"). Kosongkan role bila folder boleh diakses semua user.
+- **Struktur Direktori**: daftar semua folder + jumlah file & ukuran; klik
+  folder untuk melihat subfolder dan semua file di dalamnya.
+- **Aturan akses**: folder terbatas hanya muncul untuk user yang memegang
+  salah satu role yang diizinkan — di daftar folder, isi folder, pilihan
+  "Folder Tujuan" saat upload, dan daftar dokumen. Superadmin selalu punya
+  akses. Upload ke folder yang kuotanya penuh ditolak (error `file_too_large`).
+- Menghapus folder tidak menghapus dokumennya — dokumen menjadi tanpa folder.
+- Endpoint: `GET/POST /api/folders`, `PUT/DELETE /api/folders/{id}`,
+  `GET /api/folders/{id}/contents` (CRUD khusus superadmin).
+
 ## Upload Chunked & Error Handling
 
 Upload dari UI berjalan **per potongan (chunk) 2 MB** agar file besar tidak berat dan
