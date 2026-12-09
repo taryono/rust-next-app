@@ -2,18 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
-import ArsipKuShell, { MsIcon } from "@/components/ArsipKuShell";
-import {
-  ErrorAlert,
-  PageHeader,
-  cardCls,
-  iconBtnCls,
-  inputCls,
-  labelCls,
-  primaryBtnCls,
-  tdCls,
-  thCls,
-} from "@/components/arsipku-ui";
+import AppShell from "@/components/AppShell";
+import { ErrorAlert, PageHeader } from "@/components/arsipku-ui";
 import FilePreview from "@/components/FilePreview";
 import UploadProgressBar from "@/components/UploadProgress";
 import { fileUrl } from "@/lib/api";
@@ -127,59 +117,63 @@ function DocumentsContent() {
   }
 
   return (
-    <ArsipKuShell active="dokumen">
+    <AppShell active="dokumen">
       <PageHeader
         title="Dokumen Saya"
         subtitle="Unggah, cari, unduh, dan kelola semua dokumen kamu."
-        icon="description"
+        icon="bi-file-earmark-text"
       />
 
       {error && <ErrorAlert message={error} onClose={() => setError(null)} />}
 
-      <section className={cardCls}>
-        <header className="px-5 py-3 border-b border-light-outline-variant font-headline text-title-md text-light-on-surface">
-          Unggah Dokumen
-        </header>
-        <form onSubmit={onUpload} className="p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          <div className="md:col-span-4">
-            <label className={labelCls}>Judul</label>
-            <input
-              className={inputCls}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Kosongkan untuk pakai nama file"
-            />
-          </div>
-          <div className="md:col-span-4">
-            <label className={labelCls}>Deskripsi</label>
-            <input
-              className={inputCls}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Deskripsi singkat (opsional)"
-            />
-          </div>
-          <div className="md:col-span-3">
-            <label className={labelCls}>File</label>
-            <input
-              ref={fileRef}
-              type="file"
-              className={inputCls}
-              accept={DOCUMENT_ACCEPT}
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              required
-            />
-          </div>
-          <div className="md:col-span-1 md:pt-[26px]">
-            <button type="submit" className={`${primaryBtnCls} w-full`} disabled={busy} title="Unggah">
-              <MsIcon name={busy ? "hourglass_top" : "upload"} size={20} />
-            </button>
-          </div>
-          <p className="md:col-span-12 font-body text-body-sm text-light-on-surface-variant">
-            PDF, Office, OpenDocument, gambar, arsip, data, audio &amp; video. Maks 100 MB.
-          </p>
-        </form>
-      </section>
+      <div className="card card-arsip mb-4">
+        <div className="card-header fw-semibold">Unggah Dokumen</div>
+        <div className="card-body">
+          <form onSubmit={onUpload} className="row g-3">
+            <div className="col-md-4">
+              <label className="form-label fw-semibold">Judul</label>
+              <input
+                className="form-control"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Kosongkan untuk pakai nama file"
+              />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label fw-semibold">Deskripsi</label>
+              <input
+                className="form-control"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Deskripsi singkat (opsional)"
+              />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label fw-semibold">File</label>
+              <input
+                ref={fileRef}
+                type="file"
+                className="form-control"
+                accept={DOCUMENT_ACCEPT}
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                required
+              />
+              <div className="form-text">
+                PDF, Office, OpenDocument, gambar, arsip, data, audio &amp; video. Maks 100 MB.
+              </div>
+            </div>
+            <div className="col-md-1 d-flex align-items-end">
+              <button className="btn btn-primary w-100" disabled={busy} title="Unggah">
+                {busy ? (
+                  <span className="spinner-border spinner-border-sm"></span>
+                ) : (
+                  <i className="bi bi-upload"></i>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
 
       {(busy || uploadError) && (
         <UploadProgressBar
@@ -200,66 +194,63 @@ function DocumentsContent() {
         />
       )}
 
-      <div className="flex flex-col gap-3">
-        <div className="relative max-w-xl">
-          <MsIcon name="search" size={20} className="absolute left-3 top-1/2 -translate-y-1/2 text-light-outline" />
-          <input
-            className={`${inputCls} pl-10`}
-            placeholder="Cari dokumen…"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              load(e.target.value, category);
+      <div className="input-group mb-3" style={{ maxWidth: 560 }}>
+        <span className="input-group-text">
+          <i className="bi bi-search"></i>
+        </span>
+        <input
+          className="form-control"
+          placeholder="Cari dokumen…"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            load(e.target.value, category);
+          }}
+        />
+      </div>
+
+      <div className="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter kategori">
+        {CATEGORIES.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            className={`chip-filter ${category === c.value ? "active" : ""}`}
+            onClick={() => {
+              setCategory(c.value);
+              load(search, c.value);
             }}
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter kategori">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.value}
-              type="button"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm transition-colors duration-state-change ${
-                category === c.value
-                  ? "bg-light-primary text-light-on-primary"
-                  : "border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low"
-              }`}
-              onClick={() => {
-                setCategory(c.value);
-                load(search, c.value);
-              }}
-            >
-              <MsIcon name={c.icon} size={16} />
-              {c.label}
-            </button>
-          ))}
-        </div>
+          >
+            <i className={`bi ${c.icon} me-1`}></i>
+            {c.label}
+          </button>
+        ))}
       </div>
 
       {editing && (
-        <form onSubmit={onSaveEdit} className={`${cardCls} p-5 flex flex-col gap-3`}>
-          <div className="font-headline text-title-md text-light-on-surface">Edit Dokumen</div>
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-5">
+        <form onSubmit={onSaveEdit} className="card card-arsip card-body mb-3">
+          <div className="fw-semibold mb-2">Edit Dokumen</div>
+          <div className="row g-2">
+            <div className="col-md-5">
               <input
-                className={inputCls}
+                className="form-control"
                 value={editing.title}
                 onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                 required
               />
             </div>
-            <div className="md:col-span-5">
+            <div className="col-md-5">
               <input
-                className={inputCls}
+                className="form-control"
                 value={editing.description ?? ""}
                 onChange={(e) => setEditing({ ...editing, description: e.target.value })}
                 placeholder="Deskripsi"
               />
             </div>
-            <div className="md:col-span-2 flex gap-2">
-              <button type="submit" className={`${primaryBtnCls} flex-1`}>Simpan</button>
+            <div className="col-md-2 d-flex gap-2">
+              <button className="btn btn-primary flex-fill">Simpan</button>
               <button
                 type="button"
-                className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg"
+                className="btn btn-outline-secondary flex-fill"
                 onClick={() => setEditing(null)}
               >
                 Batal
@@ -269,67 +260,72 @@ function DocumentsContent() {
         </form>
       )}
 
-      <section className={`${cardCls} overflow-hidden`}>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+      <div className="card card-arsip">
+        <div className="table-responsive">
+          <table className="table table-arsip align-middle mb-0">
             <thead>
               <tr>
-                <th className={thCls}>Judul</th>
-                <th className={thCls}>File</th>
-                {showOwner && <th className={thCls}>Pemilik</th>}
-                <th className={thCls}>Ukuran</th>
-                <th className={thCls}>Diunggah</th>
-                <th className={`${thCls} text-right`}>Aksi</th>
+                <th>Judul</th>
+                <th>File</th>
+                {showOwner && <th>Pemilik</th>}
+                <th>Ukuran</th>
+                <th>Diunggah</th>
+                <th className="text-end">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {docs.length === 0 && (
                 <tr>
-                  <td colSpan={showOwner ? 6 : 5} className="px-4 py-10 text-center font-body text-body-md text-light-on-surface-variant">
+                  <td colSpan={showOwner ? 6 : 5} className="text-center text-muted py-4">
                     Belum ada dokumen. Unggah dokumen pertamamu di atas.
                   </td>
                 </tr>
               )}
               {docs.map((d) => (
-                <tr key={d.id} className="border-b border-light-outline-variant/60 hover:bg-light-surface-container-low transition-colors duration-state-change">
-                  <td className={tdCls}>
-                    <div className="font-label text-label-lg flex items-center gap-2">
-                      <MsIcon name={categoryIcon(d.category)} size={20} className="text-light-primary shrink-0" />
+                <tr key={d.id}>
+                  <td>
+                    <div className="fw-semibold">
+                      <i className={`bi ${categoryIcon(d.category)} me-2 text-primary`}></i>
                       {d.title}
                     </div>
-                    {d.description && (
-                      <div className="font-body text-body-sm text-light-on-surface-variant mt-0.5">{d.description}</div>
-                    )}
+                    {d.description && <div className="text-muted small">{d.description}</div>}
                   </td>
-                  <td className={`${tdCls} font-mono text-mono-sm`}>{d.file_name}</td>
-                  {showOwner && <td className={tdCls}>{d.owner_name ?? "-"}</td>}
-                  <td className={tdCls}>{formatBytes(d.file_size)}</td>
-                  <td className={tdCls}>{new Date(d.created_at).toLocaleDateString("id-ID")}</td>
-                  <td className={`${tdCls} text-right`}>
-                    <div className="inline-flex gap-1.5">
-                      <a className={iconBtnCls} href={fileUrl(d.file_path)} target="_blank" rel="noreferrer" title="Unduh / buka">
-                        <MsIcon name="download" size={17} />
-                      </a>
-                      <button type="button" className={iconBtnCls} onClick={() => setEditing(d)} title="Edit">
-                        <MsIcon name="edit" size={17} />
-                      </button>
-                      <button
-                        type="button"
-                        className={`${iconBtnCls} hover:!bg-light-error-container hover:!text-light-error hover:!border-light-error`}
-                        onClick={() => onDelete(d)}
-                        title="Hapus"
-                      >
-                        <MsIcon name="delete" size={17} />
-                      </button>
-                    </div>
+                  <td className="font-monospace small">{d.file_name}</td>
+                  {showOwner && <td>{d.owner_name ?? "-"}</td>}
+                  <td>{formatBytes(d.file_size)}</td>
+                  <td>{new Date(d.created_at).toLocaleDateString("id-ID")}</td>
+                  <td className="text-end">
+                    <a
+                      className="btn btn-sm btn-outline-primary me-1"
+                      href={fileUrl(d.file_path)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Unduh / buka"
+                    >
+                      <i className="bi bi-download"></i>
+                    </a>
+                    <button
+                      className="btn btn-sm btn-outline-secondary me-1"
+                      onClick={() => setEditing(d)}
+                      title="Edit"
+                    >
+                      <i className="bi bi-pencil"></i>
+                    </button>
+                    <button
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={() => onDelete(d)}
+                      title="Hapus"
+                    >
+                      <i className="bi bi-trash"></i>
+                    </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
-    </ArsipKuShell>
+      </div>
+    </AppShell>
   );
 }
 

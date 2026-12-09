@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
-import ArsipKuShell, { MsIcon } from "@/components/ArsipKuShell";
+import AppShell from "@/components/AppShell";
 import { useAuthStore } from "@/store/auth";
 import {
   apiError,
@@ -31,121 +31,111 @@ function SettingsContent() {
   const roleLabel =
     user?.role === "superadmin" ? "Super Admin" : user?.role === "admin" ? "Admin" : "User";
 
+  const row = (label: string, value: React.ReactNode) => (
+    <div className="d-flex justify-content-between gap-3 py-1">
+      <dt className="text-muted mb-0">{label}</dt>
+      <dd className="fw-semibold mb-0 text-end">{value}</dd>
+    </div>
+  );
+
   return (
-    <ArsipKuShell active="pengaturan">
-      <section className="flex flex-col gap-1">
-        <h1 className="font-headline text-display-lg-mobile md:text-headline-lg text-light-on-surface">Pengaturan</h1>
-        <p className="font-body text-body-md text-light-on-surface-variant">
-          Konfigurasi sistem yang sedang aktif. Nilai berasal dari server dan file <span className="font-mono text-mono-sm">backend/.env</span>.
+    <AppShell active="pengaturan">
+      <section className="mb-4">
+        <h1 className="h3 mb-1">Pengaturan</h1>
+        <p className="text-muted mb-0">
+          Konfigurasi sistem yang sedang aktif. Nilai berasal dari server dan file{" "}
+          <code>backend/.env</code>.
         </p>
       </section>
 
       {error && (
-        <div className="rounded border border-light-error bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-md">
+        <div className="alert alert-danger" role="alert">
           Gagal memuat pengaturan: {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="row g-4 align-items-start mb-4">
         {/* Profil */}
-        <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col gap-4">
-          <header className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded bg-light-surface-container text-light-primary flex items-center justify-center">
-              <MsIcon name="account_circle" size={22} />
+        <div className="col-lg-6">
+          <article className="card card-arsip h-100">
+            <div className="card-body">
+              <header className="d-flex align-items-center gap-3 mb-3">
+                <span className="icon-tile icon-tile-sm">
+                  <i className="bi bi-person-circle"></i>
+                </span>
+                <h2 className="h5 mb-0">Profil Admin</h2>
+              </header>
+              <dl className="mb-0">
+                {row("Nama", user?.name)}
+                {row("Email", user?.email)}
+                {row("Role", <span className="text-primary" key="r">{roleLabel}</span>)}
+                {row("Total pengguna terdaftar", formatNumber(settings?.total_users ?? 0))}
+              </dl>
             </div>
-            <h2 className="font-headline text-headline-md text-light-on-surface">Profil Admin</h2>
-          </header>
-          <dl className="flex flex-col gap-3">
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">Nama</dt>
-              <dd className="font-label text-label-lg text-light-on-surface">{user?.name}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">Email</dt>
-              <dd className="font-label text-label-lg text-light-on-surface">{user?.email}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">Role</dt>
-              <dd className="font-label text-label-lg text-light-primary">{roleLabel}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">Total pengguna terdaftar</dt>
-              <dd className="font-label text-label-lg text-light-on-surface">{formatNumber(settings?.total_users ?? 0)}</dd>
-            </div>
-          </dl>
-        </article>
+          </article>
+        </div>
 
         {/* Kuota & upload */}
-        <article id="kuota" className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col gap-4">
-          <header className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded bg-light-surface-container text-light-primary flex items-center justify-center">
-              <MsIcon name="tune" size={22} />
+        <div className="col-lg-6">
+          <article className="card card-arsip h-100" id="kuota">
+            <div className="card-body">
+              <header className="d-flex align-items-center gap-3 mb-3">
+                <span className="icon-tile icon-tile-sm">
+                  <i className="bi bi-sliders"></i>
+                </span>
+                <h2 className="h5 mb-0">Kuota &amp; Upload</h2>
+              </header>
+              <dl className="mb-3">
+                {row("Ukuran file maksimal", `${settings?.max_upload_mb} MB`)}
+                {row("Ukuran chunk upload", `${settings?.chunk_size_mb} MB`)}
+                {row("File arsip terpakai", formatBytes(storage?.used_bytes ?? 0))}
+                {row("Kapasitas disk server", `${formatBytesBig(diskTotal)} (${usedPct}% terpakai)`)}
+              </dl>
+              <div className="alert alert-light border small text-muted mb-0">
+                Untuk mengubah kuota, edit <code>MAX_UPLOAD_MB</code> di <code>backend/.env</code>{" "}
+                lalu restart backend. Daftar ekstensi yang diizinkan diatur di kode backend (
+                <code>src/files.rs</code>).
+              </div>
             </div>
-            <h2 className="font-headline text-headline-md text-light-on-surface">Kuota &amp; Upload</h2>
-          </header>
-          <dl className="flex flex-col gap-3">
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">Ukuran file maksimal</dt>
-              <dd className="font-label text-label-lg text-light-on-surface">{settings?.max_upload_mb} MB</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">Ukuran chunk upload</dt>
-              <dd className="font-label text-label-lg text-light-on-surface">{settings?.chunk_size_mb} MB</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">File arsip terpakai</dt>
-              <dd className="font-label text-label-lg text-light-on-surface">{formatBytes(storage?.used_bytes ?? 0)}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="font-body text-body-md text-light-on-surface-variant">Kapasitas disk server</dt>
-              <dd className="font-label text-label-lg text-light-on-surface">
-                {formatBytesBig(diskTotal)} ({usedPct}% terpakai)
-              </dd>
-            </div>
-          </dl>
-          <div className="rounded bg-light-surface-container-low border border-light-outline-variant p-3">
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              Untuk mengubah kuota, edit <span className="font-mono text-mono-sm">MAX_UPLOAD_MB</span> di{" "}
-              <span className="font-mono text-mono-sm">backend/.env</span> lalu restart backend. Daftar ekstensi
-              yang diizinkan diatur di kode backend (<span className="font-mono text-mono-sm">src/files.rs</span>).
-            </p>
-          </div>
-        </article>
+          </article>
+        </div>
       </div>
 
       {/* Ekstensi */}
-      <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col gap-4">
-        <header className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded bg-light-surface-container text-light-primary flex items-center justify-center">
-            <MsIcon name="draft" size={22} />
+      <article className="card card-arsip">
+        <div className="card-body">
+          <header className="d-flex align-items-center gap-3 mb-3">
+            <span className="icon-tile icon-tile-sm">
+              <i className="bi bi-file-earmark"></i>
+            </span>
+            <div>
+              <h2 className="h5 mb-0">Ekstensi yang Diizinkan</h2>
+              <p className="text-muted small mb-0">Divalidasi server pada setiap upload</p>
+            </div>
+          </header>
+          <div className="mb-3">
+            <h3 className="h6 fw-semibold mb-2">Dokumen</h3>
+            <div className="d-flex flex-wrap gap-2">
+              {(settings?.document_extensions ?? []).map((ext) => (
+                <span key={ext} className="badge bg-light text-dark border font-monospace">
+                  .{ext}
+                </span>
+              ))}
+            </div>
           </div>
           <div>
-            <h2 className="font-headline text-headline-md text-light-on-surface">Ekstensi yang Diizinkan</h2>
-            <p className="font-body text-body-sm text-light-on-surface-variant">Divalidasi server pada setiap upload</p>
-          </div>
-        </header>
-        <div>
-          <h3 className="font-label text-label-lg text-light-on-surface mb-2">Dokumen</h3>
-          <div className="flex flex-wrap gap-1.5">
-            {(settings?.document_extensions ?? []).map((ext) => (
-              <span key={ext} className="px-2.5 py-1 rounded-full bg-light-surface-container font-mono text-mono-sm text-light-on-surface">
-                .{ext}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div>
-          <h3 className="font-label text-label-lg text-light-on-surface mb-2">Foto / Galeri</h3>
-          <div className="flex flex-wrap gap-1.5">
-            {(settings?.image_extensions ?? []).map((ext) => (
-              <span key={ext} className="px-2.5 py-1 rounded-full bg-light-surface-container font-mono text-mono-sm text-light-on-surface">
-                .{ext}
-              </span>
-            ))}
+            <h3 className="h6 fw-semibold mb-2">Foto / Galeri</h3>
+            <div className="d-flex flex-wrap gap-2">
+              {(settings?.image_extensions ?? []).map((ext) => (
+                <span key={ext} className="badge bg-light text-dark border font-monospace">
+                  .{ext}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </article>
-    </ArsipKuShell>
+    </AppShell>
   );
 }
 

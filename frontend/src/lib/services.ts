@@ -47,17 +47,17 @@ export const DOCUMENT_ACCEPT =
 export const IMAGE_ACCEPT = ".jpg,.jpeg,.png,.tif,.tiff,.bmp,.gif,.webp";
 
 export const CATEGORIES: { value: string; label: string; icon: string }[] = [
-  { value: "", label: "Semua", icon: "grid_view" },
-  { value: "document", label: "Dokumen", icon: "description" },
-  { value: "image", label: "Gambar", icon: "image" },
-  { value: "archive", label: "Arsip", icon: "folder_zip" },
-  { value: "data", label: "Data", icon: "data_object" },
-  { value: "audio", label: "Audio", icon: "audio_file" },
-  { value: "video", label: "Video", icon: "video_file" },
+  { value: "", label: "Semua", icon: "bi-grid" },
+  { value: "document", label: "Dokumen", icon: "bi-file-earmark-text" },
+  { value: "image", label: "Gambar", icon: "bi-file-image" },
+  { value: "archive", label: "Arsip", icon: "bi-file-zip" },
+  { value: "data", label: "Data", icon: "bi-file-code" },
+  { value: "audio", label: "Audio", icon: "bi-file-music" },
+  { value: "video", label: "Video", icon: "bi-file-play" },
 ];
 
 export function categoryIcon(category: string): string {
-  return CATEGORIES.find((c) => c.value === category)?.icon ?? "draft";
+  return CATEGORIES.find((c) => c.value === category)?.icon ?? "bi-file-earmark";
 }
 
 export interface Stats {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
-import ArsipKuShell, { MsIcon } from "@/components/ArsipKuShell";
+import AppShell from "@/components/AppShell";
 import { useAuthStore } from "@/store/auth";
 import {
   apiError,
@@ -29,13 +29,7 @@ const PERIOD_META: Record<
 };
 
 const DONUT_COLORS = ["#780026", "#E11D48", "#004231", "#944651", "#8C7072"];
-const UPLOADER_BAR_COLORS = [
-  "bg-light-primary",
-  "bg-light-primary-container",
-  "bg-light-secondary",
-  "bg-light-tertiary",
-  "bg-light-outline",
-];
+const UPLOADER_BAR_COLORS = ["#780026", "#9F1239", "#944651", "#004231", "#8C7072"];
 
 function chartSummary(points: ChartPoint[], period: Period) {
   const total = points.reduce((s, p) => s + p.value, 0);
@@ -78,75 +72,67 @@ function Drawer({
   }, [q, rows]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-light-on-surface/40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
-      <div className="w-full max-w-xl bg-light-surface-container-lowest border-l border-light-outline-variant min-h-screen flex flex-col">
-        <header className="px-6 py-4 border-b border-light-outline-variant flex items-center justify-between gap-4 bg-light-surface-container-low">
+    <div className="drawer-overlay" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <div className="drawer-panel">
+        <header className="px-4 py-3 border-bottom d-flex align-items-start justify-content-between gap-3" style={{ background: "#fff0f0" }}>
           <div>
-            <h2 id="drawer-title" className="font-headline text-headline-md text-light-on-surface">{title}</h2>
-            <p className="font-body text-body-sm text-light-on-surface-variant">{subtitle}</p>
+            <h2 id="drawer-title" className="h5 mb-1">{title}</h2>
+            <p className="text-muted small mb-0">{subtitle}</p>
           </div>
           <button
             type="button"
             aria-label="Tutup panel detail"
             onClick={onClose}
-            className="inline-flex items-center justify-center w-10 h-10 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change shrink-0"
+            className="btn btn-outline-secondary btn-sm flex-shrink-0"
           >
-            <MsIcon name="close" size={20} />
+            <i className="bi bi-x-lg"></i>
           </button>
         </header>
 
-        <div className="p-6 flex-1 overflow-y-auto flex flex-col gap-4">
-          <div className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest overflow-hidden">
-            <div className="p-3 border-b border-light-outline-variant bg-light-surface-container-low flex items-center gap-2">
-              <MsIcon name="search" size={18} className="text-light-on-surface-variant" />
-              <input
-                type="text"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Cari nama file atau nama pengguna..."
-                className="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0 focus:outline-none"
-              />
+        <div className="p-4 flex-grow-1 overflow-auto">
+          <div className="card card-arsip">
+            <div className="card-header bg-white p-2">
+              <div className="input-group">
+                <span className="input-group-text bg-white border-0">
+                  <i className="bi bi-search"></i>
+                </span>
+                <input
+                  type="text"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Cari nama file atau nama pengguna..."
+                  className="form-control border-0 shadow-none"
+                />
+              </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
+            <div className="table-responsive">
+              <table className="table table-arsip align-middle mb-0">
+                <thead>
                   <tr>
-                    <th scope="col" className="px-4 py-3 text-light-on-surface-variant">
-                      <span className="font-label text-label-sm uppercase tracking-wider">Nama File</span>
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-light-on-surface-variant">
-                      <span className="font-label text-label-sm uppercase tracking-wider">Oleh User</span>
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-light-on-surface-variant text-right">
-                      <span className="font-label text-label-sm uppercase tracking-wider">Waktu</span>
-                    </th>
+                    <th scope="col">Nama File</th>
+                    <th scope="col">Oleh User</th>
+                    <th scope="col" className="text-end">Waktu</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-light-outline-variant">
+                <tbody>
                   {filtered.length === 0 && (
                     <tr>
-                      <td colSpan={3} className="px-4 py-8 text-center font-body text-body-md text-light-on-surface-variant">
+                      <td colSpan={3} className="text-center text-muted py-4">
                         Tidak ada file atau pengguna yang cocok dengan pencarian.
                       </td>
                     </tr>
                   )}
                   {filtered.map((r: ActivityRow, i: number) => (
-                    <tr key={i} className="hover:bg-light-surface-container-low transition-colors duration-state-change">
-                      <td className="px-4 py-3">
-                        <div className="flex flex-col">
-                          <span className="font-body text-body-md font-medium text-light-on-surface">{r.file_name}</span>
-                          <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                            {r.size_bytes !== null ? formatBytes(r.size_bytes) : r.entity_type}
-                          </span>
+                    <tr key={i}>
+                      <td>
+                        <div className="fw-medium">{r.file_name}</div>
+                        <div className="text-muted small font-monospace">
+                          {r.size_bytes !== null ? formatBytes(r.size_bytes) : r.entity_type}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-light-on-surface-variant">
-                        <span className="font-body text-body-md">{r.user_name}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-light-on-surface-variant tabular-nums">
-                        <span className="font-mono text-mono-sm">
-                          {new Date(r.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WIB
-                        </span>
+                      <td className="text-muted">{r.user_name}</td>
+                      <td className="text-end text-muted font-monospace small">
+                        {new Date(r.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WIB
                       </td>
                     </tr>
                   ))}
@@ -156,16 +142,12 @@ function Drawer({
           </div>
         </div>
 
-        <footer className="px-6 py-4 border-t border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-4">
-          <span className="font-body text-body-sm text-light-on-surface-variant">
+        <footer className="px-4 py-3 border-top d-flex align-items-center justify-content-between gap-3" style={{ background: "#fff0f0" }}>
+          <span className="text-muted small">
             Menampilkan {filtered.length} berkas terbaru
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change"
-          >
-            <span className="font-label text-label-lg">Tutup Panel</span>
+          <button type="button" onClick={onClose} className="btn btn-primary">
+            Tutup Panel
           </button>
         </footer>
       </div>
@@ -194,12 +176,12 @@ function DashboardContent() {
 
   if (user && user.role === "user") {
     return (
-      <ArsipKuShell active="admin">
-        <div className="rounded border border-light-outline-variant bg-light-surface-container-lowest p-6 font-body text-body-md text-light-on-surface">
+      <AppShell active="admin">
+        <div className="alert alert-warning">
           Dashboard admin hanya untuk role admin dan superadmin. Kamu masuk sebagai user biasa —
-          gunakan <Link href="/dashboard" className="text-light-primary font-label">dashboard utama</Link>.
+          gunakan <Link href="/dashboard" className="alert-link">dashboard utama</Link>.
         </div>
-      </ArsipKuShell>
+      </AppShell>
     );
   }
 
@@ -226,35 +208,33 @@ function DashboardContent() {
   const topMax = data?.top_uploaders[0]?.uploads ?? 1;
 
   const shortcuts: { href: string; icon: string; label: string; superOnly?: boolean }[] = [
-    { href: "/documents", icon: "cloud_upload", label: "Unggah File" },
-    { href: "/albums", icon: "create_new_folder", label: "Buat Folder" },
-    { href: "/admin/users", icon: "group", label: "Kelola User", superOnly: true },
-    { href: "/audit-logs", icon: "history", label: "Audit Log", superOnly: true },
-    { href: "/trash", icon: "restore_from_trash", label: "Pulihkan File" },
-    { href: "/admin/settings", icon: "tune", label: "Atur Kuota" },
+    { href: "/documents", icon: "bi-cloud-upload", label: "Unggah File" },
+    { href: "/albums", icon: "bi-folder-plus", label: "Buat Folder" },
+    { href: "/admin/users", icon: "bi-people", label: "Kelola User", superOnly: true },
+    { href: "/audit-logs", icon: "bi-clock-history", label: "Audit Log", superOnly: true },
+    { href: "/trash", icon: "bi-arrow-counterclockwise", label: "Pulihkan File" },
+    { href: "/admin/settings", icon: "bi-sliders", label: "Atur Kuota" },
   ];
 
   return (
-    <ArsipKuShell active="admin">
+    <AppShell active="admin">
       {error && (
-        <div className="rounded border border-light-error bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-md">
+        <div className="alert alert-danger" role="alert">
           Gagal memuat data dashboard: {error}
         </div>
       )}
 
       {/* Page Header */}
-      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-headline text-display-lg-mobile md:text-headline-lg text-light-on-surface">
-            Ringkasan Sistem Dokumen
-          </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">
+      <section className="d-flex flex-column flex-sm-row justify-content-between align-items-sm-end gap-3 mb-4">
+        <div>
+          <h1 className="h3 mb-1">Ringkasan Sistem Dokumen</h1>
+          <p className="text-muted mb-0">
             Pantau aktivitas unggahan, penghapusan berkas, kapasitas hardisk, dan statistik pengguna secara langsung.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-light-on-surface-variant">
-          <MsIcon name="schedule" size={18} />
-          <span className="font-mono text-mono-sm tabular-nums">
+        <div className="d-flex align-items-center gap-2 text-muted small text-nowrap">
+          <i className="bi bi-clock"></i>
+          <span className="font-monospace">
             Pembaruan terakhir:{" "}
             {new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })},{" "}
             {new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WIB
@@ -262,311 +242,322 @@ function DashboardContent() {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="row g-4 align-items-start">
         {/* LEFT */}
-        <div className="lg:col-span-8 flex flex-col gap-6">
+        <div className="col-lg-8 d-flex flex-column gap-4">
           {/* KPI cards */}
-          <section aria-label="Ringkasan dokumen terbaru dan terhapus" className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => data && setDrawer("uploaded")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); data && setDrawer("uploaded"); } }}
-              className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col justify-between gap-4 cursor-pointer hover:border-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change"
-            >
-              <header className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
-                    <MsIcon name="cloud_done" size={22} />
+          <section aria-label="Ringkasan dokumen terbaru dan terhapus" className="row g-4">
+            <div className="col-md-6">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => data && setDrawer("uploaded")}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); data && setDrawer("uploaded"); } }}
+                className="card card-arsip card-menu h-100"
+                style={{ cursor: "pointer" }}
+              >
+                <div className="card-body d-flex flex-column gap-3 p-4">
+                  <header className="d-flex align-items-start justify-content-between gap-3">
+                    <div className="d-flex align-items-center gap-3">
+                      <span className="icon-tile icon-tile-sm">
+                        <i className="bi bi-cloud-check"></i>
+                      </span>
+                      <div>
+                        <h2 className="h6 fw-semibold mb-0">Dokumen Terbaru Diupload</h2>
+                        <p className="text-muted small mb-0">Unggahan hari ini / Total sistem</p>
+                      </div>
+                    </div>
+                    <i className="bi bi-box-arrow-up-right text-primary"></i>
+                  </header>
+                  <div className="d-flex align-items-baseline gap-2">
+                    <span className="display-6 fw-bold">{formatNumber(data?.uploads_today ?? 0)}</span>
+                    <span className="h5 text-muted mb-0">/ {formatNumber(data?.total_files ?? 0)}</span>
                   </div>
-                  <div>
-                    <h2 className="font-title text-title-md text-light-on-surface">Dokumen Terbaru Diupload</h2>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">Unggahan hari ini / Total sistem</p>
-                  </div>
+                  <footer className="pt-3 border-top d-flex align-items-center justify-content-between gap-2 mt-auto">
+                    <span className="text-muted small">
+                      {data?.last_upload
+                        ? `Terakhir oleh ${data.last_upload.user_name} (${timeAgoId(data.last_upload.created_at)})`
+                        : "Belum ada unggahan"}
+                    </span>
+                    <span className="small fw-semibold text-primary text-nowrap">Lihat detail</span>
+                  </footer>
                 </div>
-                <MsIcon name="open_in_new" size={20} className="text-light-primary shrink-0" />
-              </header>
-              <div className="flex items-baseline gap-2 tabular-nums">
-                <span className="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface">
-                  {formatNumber(data?.uploads_today ?? 0)}
-                </span>
-                <span className="font-headline text-headline-md text-light-on-surface-variant">
-                  / {formatNumber(data?.total_files ?? 0)}
-                </span>
               </div>
-              <footer className="pt-3 border-t border-light-outline-variant flex items-center justify-between gap-2">
-                <span className="font-body text-body-sm text-light-on-surface-variant">
-                  {data?.last_upload
-                    ? `Terakhir oleh ${data.last_upload.user_name} (${timeAgoId(data.last_upload.created_at)})`
-                    : "Belum ada unggahan"}
-                </span>
-                <span className="font-label text-label-sm text-light-primary shrink-0">Lihat detail</span>
-              </footer>
             </div>
 
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => data && setDrawer("deleted")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); data && setDrawer("deleted"); } }}
-              className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col justify-between gap-4 cursor-pointer hover:border-light-error hover:bg-light-surface-container-low transition-colors duration-state-change"
-            >
-              <header className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded bg-light-error-container text-light-on-error-container flex items-center justify-center shrink-0">
-                    <MsIcon name="delete_history" size={22} />
+            <div className="col-md-6">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => data && setDrawer("deleted")}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); data && setDrawer("deleted"); } }}
+                className="card card-arsip card-menu h-100"
+                style={{ cursor: "pointer" }}
+              >
+                <div className="card-body d-flex flex-column gap-3 p-4">
+                  <header className="d-flex align-items-start justify-content-between gap-3">
+                    <div className="d-flex align-items-center gap-3">
+                      <span className="icon-tile icon-tile-sm icon-tile-red">
+                        <i className="bi bi-trash"></i>
+                      </span>
+                      <div>
+                        <h2 className="h6 fw-semibold mb-0">Dokumen Terakhir Dihapus</h2>
+                        <p className="text-muted small mb-0">Dihapus minggu ini / Total dihapus</p>
+                      </div>
+                    </div>
+                    <i className="bi bi-box-arrow-up-right text-danger"></i>
+                  </header>
+                  <div className="d-flex align-items-baseline gap-2">
+                    <span className="display-6 fw-bold">{formatNumber(data?.deleted_this_week ?? 0)}</span>
+                    <span className="h5 text-muted mb-0">/ {formatNumber(data?.deleted_total ?? 0)}</span>
                   </div>
-                  <div>
-                    <h2 className="font-title text-title-md text-light-on-surface">Dokumen Terakhir Dihapus</h2>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">Dihapus minggu ini / Total dihapus</p>
-                  </div>
+                  <footer className="pt-3 border-top d-flex align-items-center justify-content-between gap-2 mt-auto">
+                    <span className="text-muted small">
+                      {data?.last_delete
+                        ? `Terakhir oleh ${data.last_delete.user_name} (${timeAgoId(data.last_delete.created_at)})`
+                        : "Belum ada penghapusan"}
+                    </span>
+                    <span className="small fw-semibold text-danger text-nowrap">Lihat detail</span>
+                  </footer>
                 </div>
-                <MsIcon name="open_in_new" size={20} className="text-light-error shrink-0" />
-              </header>
-              <div className="flex items-baseline gap-2 tabular-nums">
-                <span className="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface">
-                  {formatNumber(data?.deleted_this_week ?? 0)}
-                </span>
-                <span className="font-headline text-headline-md text-light-on-surface-variant">
-                  / {formatNumber(data?.deleted_total ?? 0)}
-                </span>
               </div>
-              <footer className="pt-3 border-t border-light-outline-variant flex items-center justify-between gap-2">
-                <span className="font-body text-body-sm text-light-on-surface-variant">
-                  {data?.last_delete
-                    ? `Terakhir oleh ${data.last_delete.user_name} (${timeAgoId(data.last_delete.created_at)})`
-                    : "Belum ada penghapusan"}
-                </span>
-                <span className="font-label text-label-sm text-light-error shrink-0">Lihat detail</span>
-              </footer>
             </div>
           </section>
 
           {/* Shortcuts */}
-          <section aria-label="Shortcut menu cepat" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-headline text-headline-md text-light-on-surface">Shortcut Menu</h2>
-              <span className="font-body text-body-sm text-light-on-surface-variant">Akses cepat modul admin</span>
+          <section aria-label="Shortcut menu cepat">
+            <div className="d-flex align-items-center justify-content-between mb-3">
+              <h2 className="h5 mb-0">Shortcut Menu</h2>
+              <span className="text-muted small">Akses cepat modul admin</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 items-stretch">
+            <div className="row row-cols-2 row-cols-sm-3 row-cols-md-6 g-3">
               {shortcuts
                 .filter((s) => !s.superOnly || user?.role === "superadmin")
                 .map((s) => (
-                  <Link
-                    key={s.label}
-                    href={s.href}
-                    className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-4 flex flex-col items-center justify-center gap-2.5 text-center hover:border-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change"
-                  >
-                    <div className="w-11 h-11 rounded bg-light-surface-container text-light-primary flex items-center justify-center">
-                      <MsIcon name={s.icon} size={24} />
-                    </div>
-                    <span className="font-label text-label-lg text-light-on-surface">{s.label}</span>
-                  </Link>
+                  <div className="col" key={s.label}>
+                    <Link href={s.href} className="card card-arsip card-menu h-100 text-center">
+                      <div className="card-body py-3 px-2 d-flex flex-column align-items-center gap-2">
+                        <span className="icon-tile">
+                          <i className={`bi ${s.icon}`}></i>
+                        </span>
+                        <span className="fw-semibold small">{s.label}</span>
+                      </div>
+                    </Link>
+                  </div>
                 ))}
             </div>
           </section>
 
           {/* Chart */}
-          <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col gap-5">
-            <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="font-headline text-headline-md text-light-on-surface">Grafik Aktivitas Upload</h2>
-                <p className="font-body text-body-sm text-light-on-surface-variant">{PERIOD_META[period].subtitle}</p>
-              </div>
-              <div role="tablist" aria-label="Periode grafik upload" className="inline-flex items-center p-1 rounded bg-light-surface-container-low border border-light-outline-variant gap-1">
-                {(Object.keys(PERIOD_META) as Period[]).map((p) => (
-                  <button
-                    key={p}
-                    role="tab"
-                    aria-selected={period === p}
-                    onClick={() => setPeriod(p)}
-                    className={
-                      period === p
-                        ? "px-3 py-1.5 rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change"
-                        : "px-3 py-1.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change"
-                    }
-                  >
-                    {p === "harian" ? "Harian" : p === "bulanan" ? "Bulanan" : "Tahunan"}
-                  </button>
-                ))}
-              </div>
-            </header>
+          <article className="card card-arsip">
+            <div className="card-body p-4 d-flex flex-column gap-4">
+              <header className="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
+                <div>
+                  <h2 className="h5 mb-0">Grafik Aktivitas Upload</h2>
+                  <p className="text-muted small mb-0">{PERIOD_META[period].subtitle}</p>
+                </div>
+                <div className="btn-group" role="tablist" aria-label="Periode grafik upload">
+                  {(Object.keys(PERIOD_META) as Period[]).map((p) => (
+                    <button
+                      key={p}
+                      role="tab"
+                      aria-selected={period === p}
+                      onClick={() => setPeriod(p)}
+                      className={`btn btn-sm ${period === p ? "btn-primary" : "btn-outline-secondary"}`}
+                    >
+                      {p === "harian" ? "Harian" : p === "bulanan" ? "Bulanan" : "Tahunan"}
+                    </button>
+                  ))}
+                </div>
+              </header>
 
-            <div className="grid grid-cols-3 gap-2 sm:gap-4 p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-              <div className="flex flex-col">
-                <span className="font-body text-body-sm text-light-on-surface-variant">Total Periode</span>
-                <span className="font-headline text-title-md sm:text-headline-md text-light-on-surface tabular-nums">{summary.total}</span>
+              <div className="row g-2 text-center text-sm-start p-3 rounded border" style={{ background: "#fff0f0" }}>
+                <div className="col-4">
+                  <div className="text-muted small">Total Periode</div>
+                  <div className="fw-bold">{summary.total}</div>
+                </div>
+                <div className="col-4">
+                  <div className="text-muted small">Rata-rata</div>
+                  <div className="fw-bold">{summary.avg}</div>
+                </div>
+                <div className="col-4">
+                  <div className="text-muted small">Puncak</div>
+                  <div className="fw-bold text-primary">{summary.peak}</div>
+                </div>
               </div>
-              <div className="flex flex-col">
-                <span className="font-body text-body-sm text-light-on-surface-variant">Rata-rata</span>
-                <span className="font-headline text-title-md sm:text-headline-md text-light-on-surface tabular-nums">{summary.avg}</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="font-body text-body-sm text-light-on-surface-variant">Puncak</span>
-                <span className="font-headline text-title-md sm:text-headline-md text-light-primary tabular-nums">{summary.peak}</span>
-              </div>
-            </div>
 
-            <div role="tabpanel" className="w-full overflow-x-auto">
-              <div className="w-full h-56 flex items-end justify-between gap-1.5 sm:gap-3 pt-6 pb-2 px-1 sm:px-2 border-b border-light-outline-variant">
-                {points.map((pt) => {
-                  const pct = Math.max(12, Math.round((pt.value / maxVal) * 100));
-                  const isPeak = pt.value === maxVal && pt.value > 0;
-                  return (
-                    <div key={pt.label} className="flex-1 h-full flex flex-col items-center justify-end gap-1.5">
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                        {formatNumber(pt.value)}
-                      </span>
-                      <div className="w-full max-w-[44px] flex-1 flex items-end">
-                        <div
-                          className={`w-full rounded-t-sm transition-colors duration-state-change ${isPeak ? "bg-light-primary" : "bg-light-secondary-container hover:bg-light-primary-container"}`}
-                          style={{ height: `${pct}%` }}
-                        ></div>
+              <div role="tabpanel" className="overflow-auto">
+                <div className="d-flex align-items-end justify-content-between gap-2 px-2 pt-3 pb-2 border-bottom" style={{ height: 224 }}>
+                  {points.map((pt) => {
+                    const pct = Math.max(12, Math.round((pt.value / maxVal) * 100));
+                    const isPeak = pt.value === maxVal && pt.value > 0;
+                    return (
+                      <div key={pt.label} className="flex-grow-1 h-100 d-flex flex-column align-items-center justify-content-end gap-1" style={{ minWidth: 0 }}>
+                        <span className="text-muted small font-monospace">{formatNumber(pt.value)}</span>
+                        <div className="w-100 d-flex align-items-end flex-grow-1" style={{ maxWidth: 44 }}>
+                          <div
+                            className={`chart-bar ${isPeak ? "chart-bar-peak" : ""}`}
+                            style={{ height: `${pct}%` }}
+                          ></div>
+                        </div>
+                        <span className="small fw-semibold">{pt.label}</span>
                       </div>
-                      <span className="font-label text-label-sm text-light-on-surface">{pt.label}</span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </article>
         </div>
 
         {/* RIGHT */}
-        <div className="lg:col-span-4 flex flex-col gap-6">
+        <div className="col-lg-4 d-flex flex-column gap-4">
           {/* Storage */}
-          <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col gap-4">
-            <header className="flex items-start justify-between gap-3">
+          <article className="card card-arsip">
+            <div className="card-body p-4 d-flex flex-column gap-3">
+              <header className="d-flex align-items-start justify-content-between gap-3">
+                <div>
+                  <h2 className="h5 mb-0">Kapasitas Hardisk</h2>
+                  <p className="text-muted small mb-0">
+                    Total kapasitas server {formatBytesBig(diskTotal)}
+                  </p>
+                </div>
+                <i className="bi bi-hdd text-primary fs-5"></i>
+              </header>
               <div>
-                <h2 className="font-headline text-headline-md text-light-on-surface">Kapasitas Hardisk</h2>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Total kapasitas server {formatBytesBig(diskTotal)}
-                </p>
-              </div>
-              <MsIcon name="hard_drive" size={22} className="text-light-primary" />
-            </header>
-            <div className="flex flex-col gap-2">
-              <div className="w-full h-3.5 rounded-full bg-light-surface-container-highest overflow-hidden flex">
-                <div className="h-full bg-light-primary" style={{ width: `${usedPct}%` }} title={`Terpakai ${usedPct}%`}></div>
-                <div className="h-full bg-light-tertiary" style={{ width: `${100 - usedPct}%` }} title={`Kosong ${100 - usedPct}%`}></div>
-              </div>
-              <div className="flex items-center justify-between font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
-                <span>{usedPct}% Terpakai</span>
-                <span>{100 - usedPct}% Kosong</span>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-light-primary inline-block"></span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">Hardisk Terpakai</span>
+                <div className="progress" style={{ height: 14 }}>
+                  <div className="progress-bar" style={{ width: `${usedPct}%`, background: "#780026" }} title={`Terpakai ${usedPct}%`}></div>
+                  <div className="progress-bar" style={{ width: `${100 - usedPct}%`, background: "#004231" }} title={`Kosong ${100 - usedPct}%`}></div>
                 </div>
-                <span className="font-headline text-headline-md text-light-on-surface tabular-nums">{formatBytesBig(diskUsed)}</span>
-              </div>
-              <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-light-tertiary inline-block"></span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">Hardisk Kosong</span>
+                <div className="d-flex justify-content-between text-muted small font-monospace mt-1">
+                  <span>{usedPct}% Terpakai</span>
+                  <span>{100 - usedPct}% Kosong</span>
                 </div>
-                <span className="font-headline text-headline-md text-light-tertiary tabular-nums">{formatBytesBig(diskFree)}</span>
               </div>
+              <div className="row g-3">
+                <div className="col-6">
+                  <div className="p-3 rounded border h-100" style={{ background: "#fff0f0" }}>
+                    <div className="d-flex align-items-center gap-2 small text-muted">
+                      <span className="rounded-circle d-inline-block" style={{ width: 10, height: 10, background: "#780026" }}></span>
+                      Hardisk Terpakai
+                    </div>
+                    <div className="h5 fw-bold mb-0 mt-1">{formatBytesBig(diskUsed)}</div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="p-3 rounded border h-100" style={{ background: "#fff0f0" }}>
+                    <div className="d-flex align-items-center gap-2 small text-muted">
+                      <span className="rounded-circle d-inline-block" style={{ width: 10, height: 10, background: "#004231" }}></span>
+                      Hardisk Kosong
+                    </div>
+                    <div className="h5 fw-bold mb-0 mt-1" style={{ color: "#004231" }}>{formatBytesBig(diskFree)}</div>
+                  </div>
+                </div>
+              </div>
+              <p className="text-muted small mb-0">
+                File arsip aktif memakai {formatBytes(storage?.used_bytes ?? 0)} dari total pemakaian disk.
+              </p>
             </div>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              File arsip aktif memakai {formatBytes(storage?.used_bytes ?? 0)} dari total pemakaian disk.
-            </p>
           </article>
 
           {/* Top uploaders */}
-          <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col gap-4">
-            <header className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-headline text-headline-md text-light-on-surface">User Paling Banyak Upload</h2>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  5 pengunggah tertinggi {data?.top_uploaders_scope ?? "bulan ini"}
-                </p>
-              </div>
-              <MsIcon name="leaderboard" size={22} className="text-light-primary" />
-            </header>
-            <div className="flex flex-col gap-3.5">
-              {(data?.top_uploaders ?? []).length === 0 && (
-                <span className="font-body text-body-md text-light-on-surface-variant">Belum ada data unggahan.</span>
-              )}
-              {(data?.top_uploaders ?? []).map((u, i) => (
-                <div key={u.name} className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-label text-label-lg text-light-on-surface">{u.name}</span>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                      {formatNumber(u.uploads)} file
-                    </span>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${UPLOADER_BAR_COLORS[i % UPLOADER_BAR_COLORS.length]}`}
-                      style={{ width: `${Math.max(4, Math.round((u.uploads / topMax) * 100))}%` }}
-                    ></div>
-                  </div>
+          <article className="card card-arsip">
+            <div className="card-body p-4 d-flex flex-column gap-3">
+              <header className="d-flex align-items-start justify-content-between gap-3">
+                <div>
+                  <h2 className="h5 mb-0">User Paling Banyak Upload</h2>
+                  <p className="text-muted small mb-0">
+                    5 pengunggah tertinggi {data?.top_uploaders_scope ?? "bulan ini"}
+                  </p>
                 </div>
-              ))}
+                <i className="bi bi-bar-chart text-primary fs-5"></i>
+              </header>
+              <div className="d-flex flex-column gap-3">
+                {(data?.top_uploaders ?? []).length === 0 && (
+                  <span className="text-muted">Belum ada data unggahan.</span>
+                )}
+                {(data?.top_uploaders ?? []).map((u, i) => (
+                  <div key={u.name}>
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
+                      <span className="fw-semibold small">{u.name}</span>
+                      <span className="text-muted small font-monospace">
+                        {formatNumber(u.uploads)} file
+                      </span>
+                    </div>
+                    <div className="progress" style={{ height: 8 }}>
+                      <div
+                        className="progress-bar"
+                        style={{
+                          width: `${Math.max(4, Math.round((u.uploads / topMax) * 100))}%`,
+                          background: UPLOADER_BAR_COLORS[i % UPLOADER_BAR_COLORS.length],
+                        }}
+                      ></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </article>
 
           {/* Extensions donut */}
-          <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-6 flex flex-col gap-4">
-            <header className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-headline text-headline-md text-light-on-surface">Dokumen per Ekstensi</h2>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Distribusi {formatNumber(extTotal)} dokumen aktif
-                </p>
-              </div>
-              <MsIcon name="pie_chart" size={22} className="text-light-primary" />
-            </header>
-            <div className="flex items-center gap-5">
-              <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-                <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90" aria-label="Grafik ekstensi dokumen">
-                  <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#F6DDDE" strokeWidth="4.5"></circle>
-                  {donutSegments.map((s) => (
-                    <circle
-                      key={s.ext}
-                      cx="18"
-                      cy="18"
-                      r="15.915"
-                      fill="transparent"
-                      stroke={s.color}
-                      strokeWidth="4.5"
-                      strokeDasharray={`${s.pct} ${100 - s.pct}`}
-                      strokeDashoffset={s.offset}
-                    ></circle>
-                  ))}
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="font-headline text-title-md text-light-on-surface tabular-nums">{formatNumber(extTotal)}</span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">Total</span>
+          <article className="card card-arsip">
+            <div className="card-body p-4 d-flex flex-column gap-3">
+              <header className="d-flex align-items-start justify-content-between gap-3">
+                <div>
+                  <h2 className="h5 mb-0">Dokumen per Ekstensi</h2>
+                  <p className="text-muted small mb-0">
+                    Distribusi {formatNumber(extTotal)} dokumen aktif
+                  </p>
                 </div>
+                <i className="bi bi-pie-chart text-primary fs-5"></i>
+              </header>
+              <div className="d-flex align-items-center gap-4">
+                <div className="position-relative flex-shrink-0" style={{ width: 112, height: 112 }}>
+                  <svg viewBox="0 0 36 36" className="w-100 h-100 donut-wrap" aria-label="Grafik ekstensi dokumen">
+                    <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#F6DDDE" strokeWidth="4.5"></circle>
+                    {donutSegments.map((s) => (
+                      <circle
+                        key={s.ext}
+                        cx="18"
+                        cy="18"
+                        r="15.915"
+                        fill="transparent"
+                        stroke={s.color}
+                        strokeWidth="4.5"
+                        strokeDasharray={`${s.pct} ${100 - s.pct}`}
+                        strokeDashoffset={s.offset}
+                      ></circle>
+                    ))}
+                  </svg>
+                  <div className="position-absolute top-50 start-50 translate-middle text-center">
+                    <div className="fw-bold">{formatNumber(extTotal)}</div>
+                    <div className="text-muted small">Total</div>
+                  </div>
+                </div>
+                <ul className="list-unstyled flex-grow-1 mb-0 d-flex flex-column gap-2">
+                  {donutSegments.map((s) => (
+                    <li key={s.ext} className="d-flex align-items-center justify-content-between gap-2">
+                      <span className="d-flex align-items-center gap-2">
+                        <span className="rounded-circle d-inline-block flex-shrink-0" style={{ width: 10, height: 10, backgroundColor: s.color }}></span>
+                        <span className="font-monospace small">{s.ext}</span>
+                      </span>
+                      <span className="text-muted font-monospace small">
+                        {formatNumber(s.count)} ({Math.round(s.pct)}%)
+                      </span>
+                    </li>
+                  ))}
+                  {donutSegments.length === 0 && (
+                    <li className="text-muted">Belum ada dokumen.</li>
+                  )}
+                </ul>
               </div>
-              <ul className="flex-1 flex flex-col gap-2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-                {donutSegments.map((s) => (
-                  <li key={s.ext} className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
-                      <span className="font-mono text-mono-sm text-light-on-surface">{s.ext}</span>
-                    </div>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                      {formatNumber(s.count)} ({Math.round(s.pct)}%)
-                    </span>
-                  </li>
-                ))}
-                {donutSegments.length === 0 && (
-                  <li className="font-body text-body-md text-light-on-surface-variant">Belum ada dokumen.</li>
-                )}
-              </ul>
             </div>
           </article>
         </div>
       </div>
 
       {drawer && data && <Drawer type={drawer} data={data} onClose={() => setDrawer(null)} />}
-    </ArsipKuShell>
+    </AppShell>
   );
 }
 

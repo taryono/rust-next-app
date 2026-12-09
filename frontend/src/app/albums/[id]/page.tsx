@@ -3,16 +3,8 @@
 import { Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AuthGuard from "@/components/AuthGuard";
-import ArsipKuShell, { MsIcon } from "@/components/ArsipKuShell";
-import {
-  EmptyState,
-  ErrorAlert,
-  Spinner,
-  cardCls,
-  inputCls,
-  labelCls,
-  primaryBtnCls,
-} from "@/components/arsipku-ui";
+import AppShell from "@/components/AppShell";
+import { EmptyState, ErrorAlert, Spinner } from "@/components/arsipku-ui";
 import FilePreview from "@/components/FilePreview";
 import UploadProgressBar from "@/components/UploadProgress";
 import { fileUrl } from "@/lib/api";
@@ -118,60 +110,55 @@ function AlbumDetailContent({ id }: { id: string }) {
     }
   }
 
-  const smallBtn =
-    "flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change";
-
   return (
-    <ArsipKuShell active="album">
-      <div>
-        <Link
-          href="/albums"
-          className="inline-flex items-center gap-1 font-label text-label-lg text-light-primary hover:underline"
-        >
-          <MsIcon name="arrow_back" size={18} />
-          Kembali ke Album
-        </Link>
-        <h1 className="font-headline text-display-lg-mobile md:text-headline-lg text-light-on-surface mt-2">
-          {album?.name ?? "Album"}
-        </h1>
-        <p className="font-body text-body-md text-light-on-surface-variant">{album?.description || ""}</p>
-      </div>
+    <AppShell active="album">
+      <Link href="/albums" className="btn btn-link px-0 mb-2 text-decoration-none">
+        <i className="bi bi-arrow-left me-1"></i>Kembali ke Album
+      </Link>
+
+      <h1 className="h3 mb-1">{album?.name ?? "Album"}</h1>
+      <p className="text-muted">{album?.description || ""}</p>
 
       {error && <ErrorAlert message={error} onClose={() => setError(null)} />}
 
-      <section className={cardCls}>
-        <header className="px-5 py-3 border-b border-light-outline-variant font-headline text-title-md text-light-on-surface">
-          Tambah Foto ke Album
-        </header>
-        <form onSubmit={onUpload} className="p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-          <div className="md:col-span-5">
-            <label className={labelCls}>Judul Foto</label>
-            <input
-              className={inputCls}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Kosongkan untuk pakai nama file"
-            />
-          </div>
-          <div className="md:col-span-5">
-            <label className={labelCls}>File Foto</label>
-            <input
-              ref={fileRef}
-              type="file"
-              accept={IMAGE_ACCEPT}
-              className={inputCls}
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              required
-            />
-          </div>
-          <div className="md:col-span-2">
-            <button type="submit" className={`${primaryBtnCls} w-full`} disabled={busy}>
-              <MsIcon name={busy ? "hourglass_top" : "upload"} size={18} />
-              Unggah
-            </button>
-          </div>
-        </form>
-      </section>
+      <div className="card card-arsip mb-4">
+        <div className="card-header fw-semibold">Tambah Foto ke Album</div>
+        <div className="card-body">
+          <form onSubmit={onUpload} className="row g-3">
+            <div className="col-md-5">
+              <label className="form-label fw-semibold">Judul Foto</label>
+              <input
+                className="form-control"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Kosongkan untuk pakai nama file"
+              />
+            </div>
+            <div className="col-md-5">
+              <label className="form-label fw-semibold">File Foto</label>
+              <input
+                ref={fileRef}
+                type="file"
+                accept={IMAGE_ACCEPT}
+                className="form-control"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                required
+              />
+            </div>
+            <div className="col-md-2 d-flex align-items-end">
+              <button className="btn btn-primary w-100" disabled={busy}>
+                {busy ? (
+                  <span className="spinner-border spinner-border-sm"></span>
+                ) : (
+                  <>
+                    <i className="bi bi-upload me-1"></i>Unggah
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
 
       {(busy || uploadError) && (
         <UploadProgressBar
@@ -193,40 +180,42 @@ function AlbumDetailContent({ id }: { id: string }) {
       )}
 
       {photos.length === 0 ? (
-        <EmptyState icon="image" text="Album ini masih kosong. Unggah foto pertamamu." />
+        <EmptyState icon="bi-image" text="Album ini masih kosong. Unggah foto pertamamu." />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="row g-3">
           {photos.map((p) => (
-            <article key={p.id} className={`${cardCls} overflow-hidden flex flex-col`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(p.file_path)} alt={p.title} className="w-full h-[200px] object-cover" />
-              <div className="px-3 py-2 flex-1">
-                <div className="font-label text-label-lg text-light-on-surface truncate">{p.title || p.file_name}</div>
-                <div className="font-body text-body-sm text-light-on-surface-variant">
-                  {new Date(p.created_at).toLocaleDateString("id-ID")}
+            <div className="col-6 col-md-3" key={p.id}>
+              <div className="card card-arsip h-100">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={fileUrl(p.file_path)} alt={p.title} className="card-img-top gallery-img" />
+                <div className="card-body py-2">
+                  <div className="small fw-semibold text-truncate">{p.title || p.file_name}</div>
+                  <div className="text-muted small">
+                    {new Date(p.created_at).toLocaleDateString("id-ID")}
+                  </div>
+                </div>
+                <div className="card-footer d-flex gap-1 py-2 bg-white">
+                  <a
+                    className="btn btn-sm btn-outline-primary flex-fill"
+                    href={fileUrl(p.file_path)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <i className="bi bi-eye"></i>
+                  </a>
+                  <button className="btn btn-sm btn-outline-secondary flex-fill" onClick={() => onRename(p)}>
+                    <i className="bi bi-pencil"></i>
+                  </button>
+                  <button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => onDelete(p)}>
+                    <i className="bi bi-trash"></i>
+                  </button>
                 </div>
               </div>
-              <div className="px-3 py-2 border-t border-light-outline-variant flex gap-1.5">
-                <a className={smallBtn} href={fileUrl(p.file_path)} target="_blank" rel="noreferrer" title="Lihat">
-                  <MsIcon name="visibility" size={17} />
-                </a>
-                <button type="button" className={smallBtn} onClick={() => onRename(p)} title="Ganti judul">
-                  <MsIcon name="edit" size={17} />
-                </button>
-                <button
-                  type="button"
-                  className={`${smallBtn} hover:!bg-light-error-container hover:!text-light-error hover:!border-light-error`}
-                  onClick={() => onDelete(p)}
-                  title="Hapus"
-                >
-                  <MsIcon name="delete" size={17} />
-                </button>
-              </div>
-            </article>
+            </div>
           ))}
         </div>
       )}
-    </ArsipKuShell>
+    </AppShell>
   );
 }
 

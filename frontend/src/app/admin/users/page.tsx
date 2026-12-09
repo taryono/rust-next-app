@@ -2,15 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import SuperadminGuard from "@/components/SuperadminGuard";
-import ArsipKuShell, { MsIcon } from "@/components/ArsipKuShell";
-import {
-  ErrorAlert,
-  PageHeader,
-  cardCls,
-  iconBtnCls,
-  tdCls,
-  thCls,
-} from "@/components/arsipku-ui";
+import AppShell from "@/components/AppShell";
+import { ErrorAlert, PageHeader } from "@/components/arsipku-ui";
 import { useAuthStore } from "@/store/auth";
 import {
   apiError,
@@ -23,23 +16,9 @@ import {
 const ROLES = ["user", "admin", "superadmin"];
 
 function roleBadge(role: string) {
-  if (role === "superadmin")
-    return (
-      <span className="px-2.5 py-1 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">
-        superadmin
-      </span>
-    );
-  if (role === "admin")
-    return (
-      <span className="px-2.5 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-        admin
-      </span>
-    );
-  return (
-    <span className="px-2.5 py-1 rounded-full bg-light-surface-container-high text-light-on-surface font-label text-label-sm">
-      user
-    </span>
-  );
+  if (role === "superadmin") return <span className="badge bg-primary">superadmin</span>;
+  if (role === "admin") return <span className="badge bg-warning text-dark">admin</span>;
+  return <span className="badge bg-secondary">user</span>;
 }
 
 function UsersContent() {
@@ -79,43 +58,42 @@ function UsersContent() {
   }
 
   return (
-    <ArsipKuShell active="pengguna">
+    <AppShell active="pengguna">
       <PageHeader
         title="Manajemen Pengguna"
         subtitle="Kelola semua user terdaftar, ubah role, dan hapus akun."
-        icon="group"
+        icon="bi-people"
       />
 
       {error && <ErrorAlert message={error} onClose={() => setError(null)} />}
 
-      <section className={`${cardCls} overflow-hidden`}>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+      <div className="card card-arsip">
+        <div className="table-responsive">
+          <table className="table table-arsip align-middle mb-0">
             <thead>
               <tr>
-                <th className={thCls}>Nama</th>
-                <th className={thCls}>Email</th>
-                <th className={thCls}>Role</th>
-                <th className={thCls}>Terdaftar</th>
-                <th className={`${thCls} text-right`}>Aksi</th>
+                <th>Nama</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Terdaftar</th>
+                <th className="text-end">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className="border-b border-light-outline-variant/60 hover:bg-light-surface-container-low transition-colors duration-state-change">
-                  <td className={`${tdCls} font-label text-label-lg`}>
+                <tr key={u.id}>
+                  <td className="fw-semibold">
                     {u.name}
-                    {me?.id === u.id && (
-                      <span className="font-body text-body-sm text-light-on-surface-variant"> (kamu)</span>
-                    )}
+                    {me?.id === u.id && <span className="text-muted small"> (kamu)</span>}
                   </td>
-                  <td className={tdCls}>{u.email}</td>
-                  <td className={tdCls}>{roleBadge(u.role)}</td>
-                  <td className={tdCls}>{new Date(u.created_at).toLocaleDateString("id-ID")}</td>
-                  <td className={`${tdCls} text-right`}>
-                    <div className="inline-flex gap-1.5 items-center">
+                  <td>{u.email}</td>
+                  <td>{roleBadge(u.role)}</td>
+                  <td>{new Date(u.created_at).toLocaleDateString("id-ID")}</td>
+                  <td className="text-end">
+                    <div className="d-inline-flex gap-1">
                       <select
-                        className="px-2 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md disabled:opacity-50"
+                        className="form-select form-select-sm"
+                        style={{ width: "auto" }}
                         value={u.role}
                         disabled={me?.id === u.id}
                         onChange={(e) => onRoleChange(u, e.target.value)}
@@ -128,13 +106,12 @@ function UsersContent() {
                         ))}
                       </select>
                       <button
-                        type="button"
-                        className={`${iconBtnCls} hover:!bg-light-error-container hover:!text-light-error hover:!border-light-error`}
+                        className="btn btn-sm btn-outline-danger"
                         disabled={me?.id === u.id}
                         onClick={() => onDelete(u)}
                         title="Hapus user"
                       >
-                        <MsIcon name="delete" size={17} />
+                        <i className="bi bi-trash"></i>
                       </button>
                     </div>
                   </td>
@@ -143,15 +120,15 @@ function UsersContent() {
             </tbody>
           </table>
         </div>
-      </section>
+      </div>
 
-      <p className="font-body text-body-md text-light-on-surface-variant">
+      <p className="text-muted small mt-3">
         Role <strong>superadmin</strong> mengelola semua user &amp; log audit. Role{" "}
         <strong>admin</strong> bisa melihat konten semua user (read-only untuk milik orang
         lain). Role <strong>user</strong> hanya mengakses datanya sendiri. Perubahan role
         berlaku setelah user login ulang.
       </p>
-    </ArsipKuShell>
+    </AppShell>
   );
 }
 

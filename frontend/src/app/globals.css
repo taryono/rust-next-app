@@ -1,9 +1,267 @@
-/* Semua halaman memakai desain ArsipKu (Tailwind Play lokal + tema di
-   components/ArsipKuShell.tsx). File ini hanya berisi penyesuaian dasar. */
+/* Tema ArsipKu di atas Bootstrap 5.
+   Palet mengikuti file desain ArsipKu: marun #780026, aksen #E11D48,
+   hijau #004231, latar #FFF8F7. Semua halaman memakai Bootstrap 5 —
+   file ini hanya menyesuaikan variabel Bootstrap + beberapa kelas bantu. */
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background-color: #fff8f7;
+:root {
+  --bs-primary: #780026;
+  --bs-primary-rgb: 120, 0, 38;
+  --bs-link-color: #780026;
+  --bs-link-color-rgb: 120, 0, 38;
+  --bs-link-hover-color: #9f1239;
+  --bs-body-bg: #fff8f7;
+  --bs-body-color: #251819;
+  --bs-body-font-family: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bs-border-color: #e0bec1;
+  --arsip-accent: #e11d48;
+  --arsip-green: #004231;
+  --arsip-soft: #ffe9ea;
+  --arsip-soft-low: #fff0f0;
+  --arsip-soft-high: #fce2e3;
+  --arsip-muted: #594143;
+  --arsip-outline: #e0bec1;
+}
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6 {
+  font-family: "Space Grotesk", "Geist", system-ui, sans-serif;
+}
+
+/* Tombol primary marun */
+.btn-primary {
+  --bs-btn-bg: #780026;
+  --bs-btn-border-color: #780026;
+  --bs-btn-hover-bg: #9f1239;
+  --bs-btn-hover-border-color: #9f1239;
+  --bs-btn-active-bg: #5f001e;
+  --bs-btn-active-border-color: #5f001e;
+  --bs-btn-disabled-bg: #780026;
+  --bs-btn-disabled-border-color: #780026;
+}
+.btn-outline-primary {
+  --bs-btn-color: #780026;
+  --bs-btn-border-color: #780026;
+  --bs-btn-hover-bg: #780026;
+  --bs-btn-hover-border-color: #780026;
+  --bs-btn-active-bg: #780026;
+  --bs-btn-active-border-color: #780026;
+}
+
+/* Form focus marun */
+.form-control:focus,
+.form-select:focus {
+  border-color: #780026;
+  box-shadow: 0 0 0 0.25rem rgba(120, 0, 38, 0.15);
+}
+.form-check-input:checked {
+  background-color: #780026;
+  border-color: #780026;
+}
+
+/* Kartu standar ArsipKu */
+.card-arsip {
+  background: #fff;
+  border: 1px solid var(--arsip-outline);
+  border-radius: 0.5rem;
+}
+.card-arsip > .card-header {
+  background: #fff;
+  border-bottom: 1px solid var(--arsip-outline);
+  font-family: "Space Grotesk", sans-serif;
+  font-weight: 600;
+}
+
+/* Ubin ikon merah muda di kartu/judul */
+.icon-tile {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.5rem;
+  background: var(--arsip-soft);
+  color: #780026;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  flex-shrink: 0;
+}
+.icon-tile-sm {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1.25rem;
+}
+.icon-tile-green {
+  background: #d9efe6;
+  color: var(--arsip-green);
+}
+.icon-tile-red {
+  background: #ffdad6;
+  color: #93000a;
+}
+
+/* Header / top menu */
+.app-header {
+  background: #fff;
+  border-bottom: 1px solid var(--arsip-outline);
+}
+.app-header .navbar-brand .brand-name {
+  font-family: "Space Grotesk", sans-serif;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #251819;
+}
+.app-header .navbar-brand .brand-sub {
+  font-size: 0.75rem;
+  color: var(--arsip-muted);
+  line-height: 1.1;
+}
+.app-header .nav-link {
+  color: var(--arsip-muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.8rem;
+  white-space: nowrap;
+}
+.app-header .nav-link:hover {
+  color: #251819;
+  background: var(--arsip-soft-low);
+}
+.app-header .nav-link.active {
+  color: #780026;
+  background: var(--arsip-soft);
+}
+.brand-badge {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background: #780026;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+.user-avatar {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--arsip-soft-high);
+  color: #780026;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Space Grotesk", sans-serif;
+  font-weight: 600;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+.shell-container {
+  max-width: 1440px;
+}
+
+/* Kartu menu dashboard (hover naik + bayangan marun lembut) */
+.card-menu {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  text-decoration: none;
+  color: inherit;
+}
+.card-menu:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 0.5rem 1rem rgba(120, 0, 38, 0.12);
+  border-color: #780026;
+  color: inherit;
+}
+
+/* Tabel ArsipKu */
+.table-arsip thead th {
+  background: var(--arsip-soft-low);
+  color: var(--arsip-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--arsip-outline);
+  white-space: nowrap;
+}
+.table-arsip tbody tr {
+  border-bottom: 1px solid rgba(224, 190, 193, 0.6);
+}
+.table-arsip tbody tr:hover {
+  background: var(--arsip-soft-low);
+}
+
+/* Chip filter kategori */
+.chip-filter {
+  border: 1px solid var(--arsip-outline);
+  color: var(--arsip-muted);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.chip-filter:hover {
+  background: var(--arsip-soft-low);
+}
+.chip-filter.active {
+  background: #780026;
+  border-color: #780026;
+  color: #fff;
+}
+
+/* Grafik batang dashboard admin */
+.chart-bar {
+  background: #ff9da8;
+  border-radius: 0.25rem 0.25rem 0 0;
+  width: 100%;
+  transition: background 0.12s ease-out;
+}
+.chart-bar:hover {
+  background: #9f1239;
+}
+.chart-bar-peak {
+  background: #780026;
+}
+
+/* Panel geser (drawer) dashboard admin */
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  background: rgba(37, 24, 25, 0.4);
+  display: flex;
+  justify-content: flex-end;
+}
+.drawer-panel {
+  width: 100%;
+  max-width: 36rem;
+  background: #fff;
+  border-left: 1px solid var(--arsip-outline);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Galeri */
+.gallery-img {
+  height: 200px;
+  object-fit: cover;
+  width: 100%;
+}
+
+/* Donut dashboard admin */
+.donut-wrap {
+  transform: rotate(-90deg);
+}
+
+/* Progress upload */
+.progress-arsip {
+  height: 1rem;
+  background: var(--arsip-soft);
+}
+.progress-arsip .progress-bar {
+  background: #780026;
+}
+.progress-arsip .progress-bar.done {
+  background: var(--arsip-green);
 }
