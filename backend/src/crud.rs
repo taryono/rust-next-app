@@ -7,12 +7,15 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::{
+    audit::log_action,
     auth::AuthUser,
+    config::Config,
     content::{
         Album, AlbumRequest, Document, Photo, PhotoWithAlbum, Stats, UpdateDocumentRequest,
         UpdatePhotoRequest,
     },
     errors::{AppError, AppResult},
+    files,
 };
 
 pub const UPLOAD_DIR: &str = "uploads";
@@ -25,7 +28,9 @@ struct UploadedFile {
 }
 
 /// Simpan satu file dari multipart ke folder uploads/.
-async fn save_upload(mut payload: Multipart) -> AppResult<(UploadedFile, std::collections::HashMap<String, String>)> {
+async fn save_upload(
+    mut payload: Multipart,
+) -> AppResult<(UploadedFile, std::collections::HashMap<String, String>)> {
     let mut fields = std::collections::HashMap::new();
     let mut saved: Option<UploadedFile> = None;
 
@@ -47,11 +52,7 @@ async fn save_upload(mut payload: Multipart) -> AppResult<(UploadedFile, std::co
                 .and_then(|d| d.get_filename())
                 .unwrap_or("file")
                 .to_string();
-            let ext = std::path::Path::new(&original)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_lowercase();
+            let ext = files::extension_of(&original);
             let stored = if ext.is_empty() {
                 Uuid::new_v4().to_string()
             } else {
@@ -102,21 +103,60 @@ fn remove_file(path: &str) {
     let _ = std::fs::remove_file(path);
 }
 
+/// Validasi file setelah tersimpan: tipe harus didukung & ukuran di bawah batas.
+/// File yang tidak lolos langsung dihapus dari disk.
+fn validate_upload(file: &UploadedFile, config: &Config, kind: &str) -> AppResult<()> {
+    let ok = if kind == "image" {
+        files::is_allowed_image(&file.original_name)
+    } else {
+        files::is_allowed_document(&file.original_name)
+    };
+    if !ok {
+        remove_file(&file.saved_path);
+        return Err(AppError::BadRequest(format!(
+            "Tipe file tidak didukung: {}",
+            file.original_name
+        )));
+    }
+    if file.size > config.max_upload_mb * 1024 * 1024 {
+        remove_file(&file.saved_path);
+        return Err(AppError::BadRequest(format!(
+            "Ukuran file melebihi batas {} MB",
+            config.max_upload_mb
+        )));
+    }
+    Ok(())
+}
+
 // ================= STATS =================
 
 pub async fn stats(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<HttpResponse> {
-    let documents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE user_id = ?")
-        .bind(&auth.id)
-        .fetch_one(pool.as_ref())
-        .await?;
-    let albums: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM albums WHERE user_id = ?")
-        .bind(&auth.id)
-        .fetch_one(pool.as_ref())
-        .await?;
-    let photos: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM photos WHERE user_id = ?")
-        .bind(&auth.id)
-        .fetch_one(pool.as_ref())
-        .await?;
+    let (documents, albums, photos) = if auth.can_view_all() {
+        let d: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents")
+            .fetch_one(pool.as_ref())
+            .await?;
+        let a: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM albums")
+            .fetch_one(pool.as_ref())
+            .await?;
+        let p: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM photos")
+            .fetch_one(pool.as_ref())
+            .await?;
+        (d, a, p)
+    } else {
+        let d: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE user_id = ?")
+            .bind(&auth.id)
+            .fetch_one(pool.as_ref())
+            .await?;
+        let a: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM albums WHERE user_id = ?")
+            .bind(&auth.id)
+            .fetch_one(pool.as_ref())
+            .await?;
+        let p: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM photos WHERE user_id = ?")
+            .bind(&auth.id)
+            .fetch_one(pool.as_ref())
+            .await?;
+        (d, a, p)
+    };
     Ok(HttpResponse::Ok().json(Stats {
         documents,
         albums,
@@ -126,31 +166,64 @@ pub async fn stats(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<Http
 
 // ================= DOCUMENTS =================
 
+const DOC_SELECT: &str =
+    "SELECT d.*, u.name AS owner_name FROM documents d JOIN users u ON u.id = d.user_id";
+
+async fn find_document(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Document> {
+    let doc: Option<Document> = sqlx::query_as(&format!("{DOC_SELECT} WHERE d.id = ?"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    let doc = doc.ok_or_else(|| AppError::NotFound("Dokumen tidak ditemukan".into()))?;
+    if doc.user_id != auth.id && !auth.can_view_all() {
+        return Err(AppError::NotFound("Dokumen tidak ditemukan".into()));
+    }
+    Ok(doc)
+}
+
+fn require_modify(auth: &AuthUser, owner_id: &str) -> AppResult<()> {
+    if auth.can_modify(owner_id) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(
+            "Kamu tidak boleh mengubah data milik user lain".into(),
+        ))
+    }
+}
+
 pub async fn list_documents(
     pool: web::Data<MySqlPool>,
     auth: AuthUser,
     query: web::Query<std::collections::HashMap<String, String>>,
 ) -> AppResult<HttpResponse> {
     let search = query.get("search").cloned().unwrap_or_default();
+    let category = query.get("category").cloned().unwrap_or_default();
     let like = format!("%{search}%");
-    let docs: Vec<Document> = sqlx::query_as(
-        "SELECT * FROM documents WHERE user_id = ? AND (title LIKE ? OR file_name LIKE ?) ORDER BY created_at DESC",
-    )
-    .bind(&auth.id)
-    .bind(&like)
-    .bind(&like)
-    .fetch_all(pool.as_ref())
-    .await?;
-    Ok(HttpResponse::Ok().json(docs))
-}
-
-async fn find_document(pool: &MySqlPool, id: &str, user_id: &str) -> AppResult<Document> {
-    sqlx::query_as("SELECT * FROM documents WHERE id = ? AND user_id = ?")
-        .bind(id)
-        .bind(user_id)
-        .fetch_optional(pool)
+    let docs: Vec<Document> = if auth.can_view_all() {
+        sqlx::query_as(&format!(
+            "{DOC_SELECT} WHERE (d.title LIKE ? OR d.file_name LIKE ?) \
+             AND (? = '' OR d.category = ?) ORDER BY d.created_at DESC"
+        ))
+        .bind(&like)
+        .bind(&like)
+        .bind(&category)
+        .bind(&category)
+        .fetch_all(pool.as_ref())
         .await?
-        .ok_or_else(|| AppError::NotFound("Dokumen tidak ditemukan".into()))
+    } else {
+        sqlx::query_as(&format!(
+            "{DOC_SELECT} WHERE d.user_id = ? AND (d.title LIKE ? OR d.file_name LIKE ?) \
+             AND (? = '' OR d.category = ?) ORDER BY d.created_at DESC"
+        ))
+        .bind(&auth.id)
+        .bind(&like)
+        .bind(&like)
+        .bind(&category)
+        .bind(&category)
+        .fetch_all(pool.as_ref())
+        .await?
+    };
+    Ok(HttpResponse::Ok().json(docs))
 }
 
 pub async fn get_document(
@@ -158,51 +231,59 @@ pub async fn get_document(
     auth: AuthUser,
     path: web::Path<String>,
 ) -> AppResult<HttpResponse> {
-    let doc = find_document(&pool, &path, &auth.id).await?;
+    let doc = find_document(&pool, &path, &auth).await?;
     Ok(HttpResponse::Ok().json(doc))
 }
 
 pub async fn create_document(
     pool: web::Data<MySqlPool>,
+    config: web::Data<Config>,
     auth: AuthUser,
     payload: Multipart,
 ) -> AppResult<HttpResponse> {
     let (file, fields) = save_upload(payload).await?;
+    validate_upload(&file, &config, "document")?;
+
     let title = fields
         .get("title")
         .filter(|t| !t.trim().is_empty())
         .cloned()
         .unwrap_or_else(|| file.original_name.clone());
     let description = fields.get("description").cloned();
+    let category = files::category_of(&file.original_name).to_string();
 
-    let doc = Document {
-        id: Uuid::new_v4().to_string(),
-        user_id: auth.id.clone(),
-        title,
-        description,
-        file_name: file.original_name.clone(),
-        file_path: file.saved_path.clone(),
-        file_type: file.content_type.clone(),
-        file_size: file.size,
-        created_at: chrono::Utc::now().naive_utc(),
-        updated_at: chrono::Utc::now().naive_utc(),
-    };
-
+    let id = Uuid::new_v4().to_string();
     sqlx::query(
-        "INSERT INTO documents (id, user_id, title, description, file_name, file_path, file_type, file_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO documents (id, user_id, title, description, file_name, file_path, file_type, category, file_size) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(&doc.id)
-    .bind(&doc.user_id)
-    .bind(&doc.title)
-    .bind(&doc.description)
-    .bind(&doc.file_name)
-    .bind(&doc.file_path)
-    .bind(&doc.file_type)
-    .bind(doc.file_size)
+    .bind(&id)
+    .bind(&auth.id)
+    .bind(&title)
+    .bind(&description)
+    .bind(&file.original_name)
+    .bind(&file.saved_path)
+    .bind(&file.content_type)
+    .bind(&category)
+    .bind(file.size)
     .execute(pool.as_ref())
     .await?;
 
-    let saved = find_document(&pool, &doc.id, &auth.id).await?;
+    log_action(
+        pool.as_ref(),
+        &auth,
+        "document.upload",
+        "document",
+        Some(&id),
+        &file.original_name,
+        Some(format!(
+            "judul: {title}, kategori: {category}, ukuran: {} bytes",
+            file.size
+        )),
+    )
+    .await;
+
+    let saved = find_document(&pool, &id, &auth).await?;
     Ok(HttpResponse::Created().json(saved))
 }
 
@@ -214,15 +295,15 @@ pub async fn update_document(
 ) -> AppResult<HttpResponse> {
     body.validate()
         .map_err(|e| AppError::BadRequest(e.to_string()))?;
-    let _ = find_document(&pool, &path, &auth.id).await?;
-    sqlx::query("UPDATE documents SET title = ?, description = ? WHERE id = ? AND user_id = ?")
+    let doc = find_document(&pool, &path, &auth).await?;
+    require_modify(&auth, &doc.user_id)?;
+    sqlx::query("UPDATE documents SET title = ?, description = ? WHERE id = ?")
         .bind(&body.title)
         .bind(&body.description)
         .bind(path.as_str())
-        .bind(&auth.id)
         .execute(pool.as_ref())
         .await?;
-    let doc = find_document(&pool, &path, &auth.id).await?;
+    let doc = find_document(&pool, &path, &auth).await?;
     Ok(HttpResponse::Ok().json(doc))
 }
 
@@ -231,40 +312,62 @@ pub async fn delete_document(
     auth: AuthUser,
     path: web::Path<String>,
 ) -> AppResult<HttpResponse> {
-    let doc = find_document(&pool, &path, &auth.id).await?;
-    sqlx::query("DELETE FROM documents WHERE id = ? AND user_id = ?")
+    let doc = find_document(&pool, &path, &auth).await?;
+    require_modify(&auth, &doc.user_id)?;
+    sqlx::query("DELETE FROM documents WHERE id = ?")
         .bind(path.as_str())
-        .bind(&auth.id)
         .execute(pool.as_ref())
         .await?;
     remove_file(&doc.file_path);
+
+    log_action(
+        pool.as_ref(),
+        &auth,
+        "document.delete",
+        "document",
+        Some(&doc.id),
+        &doc.file_name,
+        Some(format!(
+            "judul: {}, kategori: {}, ukuran: {} bytes, pemilik: {}",
+            doc.title, doc.category, doc.file_size, doc.user_id
+        )),
+    )
+    .await;
+
     Ok(HttpResponse::NoContent().finish())
 }
 
 // ================= ALBUMS =================
 
-const ALBUM_SELECT: &str = "SELECT a.id, a.user_id, a.name, a.description, \
+const ALBUM_SELECT: &str = "SELECT a.id, a.user_id, u.name AS owner_name, a.name, a.description, \
     (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id) AS photo_count, \
-    a.created_at, a.updated_at FROM albums a";
+    a.created_at, a.updated_at FROM albums a JOIN users u ON u.id = a.user_id";
 
-async fn find_album(pool: &MySqlPool, id: &str, user_id: &str) -> AppResult<Album> {
-    sqlx::query_as(&format!(
-        "{ALBUM_SELECT} WHERE a.id = ? AND a.user_id = ?"
-    ))
-    .bind(id)
-    .bind(user_id)
-    .fetch_optional(pool)
-    .await?
-    .ok_or_else(|| AppError::NotFound("Album tidak ditemukan".into()))
+async fn find_album(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Album> {
+    let album: Option<Album> = sqlx::query_as(&format!("{ALBUM_SELECT} WHERE a.id = ?"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    let album = album.ok_or_else(|| AppError::NotFound("Album tidak ditemukan".into()))?;
+    if album.user_id != auth.id && !auth.can_view_all() {
+        return Err(AppError::NotFound("Album tidak ditemukan".into()));
+    }
+    Ok(album)
 }
 
 pub async fn list_albums(pool: web::Data<MySqlPool>, auth: AuthUser) -> AppResult<HttpResponse> {
-    let albums: Vec<Album> = sqlx::query_as(&format!(
-        "{ALBUM_SELECT} WHERE a.user_id = ? ORDER BY a.created_at DESC"
-    ))
-    .bind(&auth.id)
-    .fetch_all(pool.as_ref())
-    .await?;
+    let albums: Vec<Album> = if auth.can_view_all() {
+        sqlx::query_as(&format!("{ALBUM_SELECT} ORDER BY a.created_at DESC"))
+            .fetch_all(pool.as_ref())
+            .await?
+    } else {
+        sqlx::query_as(&format!(
+            "{ALBUM_SELECT} WHERE a.user_id = ? ORDER BY a.created_at DESC"
+        ))
+        .bind(&auth.id)
+        .fetch_all(pool.as_ref())
+        .await?
+    };
     Ok(HttpResponse::Ok().json(albums))
 }
 
@@ -283,7 +386,7 @@ pub async fn create_album(
         .bind(&body.description)
         .execute(pool.as_ref())
         .await?;
-    let album = find_album(&pool, &id, &auth.id).await?;
+    let album = find_album(&pool, &id, &auth).await?;
     Ok(HttpResponse::Created().json(album))
 }
 
@@ -292,7 +395,7 @@ pub async fn get_album(
     auth: AuthUser,
     path: web::Path<String>,
 ) -> AppResult<HttpResponse> {
-    let album = find_album(&pool, &path, &auth.id).await?;
+    let album = find_album(&pool, &path, &auth).await?;
     Ok(HttpResponse::Ok().json(album))
 }
 
@@ -304,15 +407,15 @@ pub async fn update_album(
 ) -> AppResult<HttpResponse> {
     body.validate()
         .map_err(|e| AppError::BadRequest(e.to_string()))?;
-    let _ = find_album(&pool, &path, &auth.id).await?;
-    sqlx::query("UPDATE albums SET name = ?, description = ? WHERE id = ? AND user_id = ?")
+    let album = find_album(&pool, &path, &auth).await?;
+    require_modify(&auth, &album.user_id)?;
+    sqlx::query("UPDATE albums SET name = ?, description = ? WHERE id = ?")
         .bind(&body.name)
         .bind(&body.description)
         .bind(path.as_str())
-        .bind(&auth.id)
         .execute(pool.as_ref())
         .await?;
-    let album = find_album(&pool, &path, &auth.id).await?;
+    let album = find_album(&pool, &path, &auth).await?;
     Ok(HttpResponse::Ok().json(album))
 }
 
@@ -321,38 +424,55 @@ pub async fn delete_album(
     auth: AuthUser,
     path: web::Path<String>,
 ) -> AppResult<HttpResponse> {
-    let _ = find_album(&pool, &path, &auth.id).await?;
+    let album = find_album(&pool, &path, &auth).await?;
+    require_modify(&auth, &album.user_id)?;
     // Kumpulkan file foto dulu untuk dihapus dari disk setelah baris terhapus (FK cascade).
     let files: Vec<(String,)> =
-        sqlx::query_as("SELECT file_path FROM photos WHERE album_id = ? AND user_id = ?")
+        sqlx::query_as("SELECT file_path FROM photos WHERE album_id = ?")
             .bind(path.as_str())
-            .bind(&auth.id)
             .fetch_all(pool.as_ref())
             .await?;
-    sqlx::query("DELETE FROM albums WHERE id = ? AND user_id = ?")
+    let photo_count = files.len();
+    sqlx::query("DELETE FROM albums WHERE id = ?")
         .bind(path.as_str())
-        .bind(&auth.id)
         .execute(pool.as_ref())
         .await?;
     for (p,) in files {
         remove_file(&p);
     }
+
+    log_action(
+        pool.as_ref(),
+        &auth,
+        "album.delete",
+        "album",
+        Some(&album.id),
+        &album.name,
+        Some(format!(
+            "{photo_count} foto ikut terhapus, pemilik: {}",
+            album.user_id
+        )),
+    )
+    .await;
+
     Ok(HttpResponse::NoContent().finish())
 }
 
 // ================= PHOTOS / GALLERY =================
+
+const PHOTO_SELECT: &str =
+    "SELECT p.*, u.name AS owner_name FROM photos p JOIN users u ON u.id = p.user_id";
 
 pub async fn list_photos(
     pool: web::Data<MySqlPool>,
     auth: AuthUser,
     path: web::Path<String>,
 ) -> AppResult<HttpResponse> {
-    let _ = find_album(&pool, &path, &auth.id).await?;
-    let photos: Vec<Photo> = sqlx::query_as(
-        "SELECT * FROM photos WHERE album_id = ? AND user_id = ? ORDER BY created_at DESC",
-    )
+    let _ = find_album(&pool, &path, &auth).await?;
+    let photos: Vec<Photo> = sqlx::query_as(&format!(
+        "{PHOTO_SELECT} WHERE p.album_id = ? ORDER BY p.created_at DESC"
+    ))
     .bind(path.as_str())
-    .bind(&auth.id)
     .fetch_all(pool.as_ref())
     .await?;
     Ok(HttpResponse::Ok().json(photos))
@@ -364,75 +484,101 @@ pub async fn list_all_photos(
     query: web::Query<std::collections::HashMap<String, String>>,
 ) -> AppResult<HttpResponse> {
     let album_id = query.get("album_id").cloned().unwrap_or_default();
-    let photos: Vec<PhotoWithAlbum> = if album_id.is_empty() {
-        sqlx::query_as(
-            "SELECT p.*, a.name AS album_name FROM photos p JOIN albums a ON a.id = p.album_id \
-             WHERE p.user_id = ? ORDER BY p.created_at DESC",
-        )
-        .bind(&auth.id)
-        .fetch_all(pool.as_ref())
-        .await?
-    } else {
-        sqlx::query_as(
-            "SELECT p.*, a.name AS album_name FROM photos p JOIN albums a ON a.id = p.album_id \
-             WHERE p.user_id = ? AND p.album_id = ? ORDER BY p.created_at DESC",
-        )
-        .bind(&auth.id)
-        .bind(&album_id)
-        .fetch_all(pool.as_ref())
-        .await?
+    let base = "SELECT p.*, a.name AS album_name, u.name AS owner_name \
+                FROM photos p JOIN albums a ON a.id = p.album_id JOIN users u ON u.id = p.user_id";
+    let photos: Vec<PhotoWithAlbum> = match (auth.can_view_all(), album_id.is_empty()) {
+        (true, true) => {
+            sqlx::query_as(&format!("{base} ORDER BY p.created_at DESC"))
+                .fetch_all(pool.as_ref())
+                .await?
+        }
+        (true, false) => {
+            sqlx::query_as(&format!(
+                "{base} WHERE p.album_id = ? ORDER BY p.created_at DESC"
+            ))
+            .bind(&album_id)
+            .fetch_all(pool.as_ref())
+            .await?
+        }
+        (false, true) => {
+            sqlx::query_as(&format!(
+                "{base} WHERE p.user_id = ? ORDER BY p.created_at DESC"
+            ))
+            .bind(&auth.id)
+            .fetch_all(pool.as_ref())
+            .await?
+        }
+        (false, false) => {
+            sqlx::query_as(&format!(
+                "{base} WHERE p.user_id = ? AND p.album_id = ? ORDER BY p.created_at DESC"
+            ))
+            .bind(&auth.id)
+            .bind(&album_id)
+            .fetch_all(pool.as_ref())
+            .await?
+        }
     };
     Ok(HttpResponse::Ok().json(photos))
 }
 
 pub async fn create_photo(
     pool: web::Data<MySqlPool>,
+    config: web::Data<Config>,
     auth: AuthUser,
     path: web::Path<String>,
     payload: Multipart,
 ) -> AppResult<HttpResponse> {
-    let album = find_album(&pool, &path, &auth.id).await?;
+    let album = find_album(&pool, &path, &auth).await?;
+    require_modify(&auth, &album.user_id)?;
     let (file, fields) = save_upload(payload).await?;
+    validate_upload(&file, &config, "image")?;
     let title = fields
         .get("title")
         .cloned()
         .unwrap_or_else(|| file.original_name.clone());
 
-    let photo = Photo {
-        id: Uuid::new_v4().to_string(),
-        album_id: album.id.clone(),
-        user_id: auth.id.clone(),
-        title,
-        file_name: file.original_name.clone(),
-        file_path: file.saved_path.clone(),
-        file_size: file.size,
-        created_at: chrono::Utc::now().naive_utc(),
-        updated_at: chrono::Utc::now().naive_utc(),
-    };
-
+    let id = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO photos (id, album_id, user_id, title, file_name, file_path, file_size) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(&photo.id)
-    .bind(&photo.album_id)
-    .bind(&photo.user_id)
-    .bind(&photo.title)
-    .bind(&photo.file_name)
-    .bind(&photo.file_path)
-    .bind(photo.file_size)
+    .bind(&id)
+    .bind(&album.id)
+    .bind(&auth.id)
+    .bind(&title)
+    .bind(&file.original_name)
+    .bind(&file.saved_path)
+    .bind(file.size)
     .execute(pool.as_ref())
     .await?;
 
+    log_action(
+        pool.as_ref(),
+        &auth,
+        "photo.upload",
+        "photo",
+        Some(&id),
+        &file.original_name,
+        Some(format!(
+            "album: {}, ukuran: {} bytes",
+            album.name, file.size
+        )),
+    )
+    .await;
+
+    let photo = find_photo(&pool, &id, &auth).await?;
     Ok(HttpResponse::Created().json(photo))
 }
 
-async fn find_photo(pool: &MySqlPool, id: &str, user_id: &str) -> AppResult<Photo> {
-    sqlx::query_as("SELECT * FROM photos WHERE id = ? AND user_id = ?")
+async fn find_photo(pool: &MySqlPool, id: &str, auth: &AuthUser) -> AppResult<Photo> {
+    let photo: Option<Photo> = sqlx::query_as(&format!("{PHOTO_SELECT} WHERE p.id = ?"))
         .bind(id)
-        .bind(user_id)
         .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Foto tidak ditemukan".into()))
+        .await?;
+    let photo = photo.ok_or_else(|| AppError::NotFound("Foto tidak ditemukan".into()))?;
+    if photo.user_id != auth.id && !auth.can_view_all() {
+        return Err(AppError::NotFound("Foto tidak ditemukan".into()));
+    }
+    Ok(photo)
 }
 
 pub async fn update_photo(
@@ -441,14 +587,14 @@ pub async fn update_photo(
     path: web::Path<String>,
     body: web::Json<UpdatePhotoRequest>,
 ) -> AppResult<HttpResponse> {
-    let _ = find_photo(&pool, &path, &auth.id).await?;
-    sqlx::query("UPDATE photos SET title = ? WHERE id = ? AND user_id = ?")
+    let photo = find_photo(&pool, &path, &auth).await?;
+    require_modify(&auth, &photo.user_id)?;
+    sqlx::query("UPDATE photos SET title = ? WHERE id = ?")
         .bind(&body.title)
         .bind(path.as_str())
-        .bind(&auth.id)
         .execute(pool.as_ref())
         .await?;
-    let photo = find_photo(&pool, &path, &auth.id).await?;
+    let photo = find_photo(&pool, &path, &auth).await?;
     Ok(HttpResponse::Ok().json(photo))
 }
 
@@ -457,13 +603,28 @@ pub async fn delete_photo(
     auth: AuthUser,
     path: web::Path<String>,
 ) -> AppResult<HttpResponse> {
-    let photo = find_photo(&pool, &path, &auth.id).await?;
-    sqlx::query("DELETE FROM photos WHERE id = ? AND user_id = ?")
+    let photo = find_photo(&pool, &path, &auth).await?;
+    require_modify(&auth, &photo.user_id)?;
+    sqlx::query("DELETE FROM photos WHERE id = ?")
         .bind(path.as_str())
-        .bind(&auth.id)
         .execute(pool.as_ref())
         .await?;
     remove_file(&photo.file_path);
+
+    log_action(
+        pool.as_ref(),
+        &auth,
+        "photo.delete",
+        "photo",
+        Some(&photo.id),
+        &photo.file_name,
+        Some(format!(
+            "album: {}, ukuran: {} bytes, pemilik: {}",
+            photo.album_id, photo.file_size, photo.user_id
+        )),
+    )
+    .await;
+
     Ok(HttpResponse::NoContent().finish())
 }
 

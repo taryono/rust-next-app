@@ -6,6 +6,7 @@ use std::fmt::Display;
 pub enum AppError {
     BadRequest(String),
     Unauthorized(String),
+    Forbidden(String),
     NotFound(String),
     Conflict(String),
     Internal(String),
@@ -21,6 +22,7 @@ impl Display for AppError {
         match self {
             AppError::BadRequest(m)
             | AppError::Unauthorized(m)
+            | AppError::Forbidden(m)
             | AppError::NotFound(m)
             | AppError::Conflict(m)
             | AppError::Internal(m) => write!(f, "{m}"),
@@ -35,6 +37,7 @@ impl ResponseError for AppError {
         let (status, msg) = match self {
             AppError::BadRequest(m) => (actix_web::http::StatusCode::BAD_REQUEST, m.clone()),
             AppError::Unauthorized(m) => (actix_web::http::StatusCode::UNAUTHORIZED, m.clone()),
+            AppError::Forbidden(m) => (actix_web::http::StatusCode::FORBIDDEN, m.clone()),
             AppError::NotFound(m) => (actix_web::http::StatusCode::NOT_FOUND, m.clone()),
             AppError::Conflict(m) => (actix_web::http::StatusCode::CONFLICT, m.clone()),
             AppError::Internal(m) => {

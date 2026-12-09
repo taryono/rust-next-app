@@ -1,13 +1,44 @@
 # DocManager — Manajemen Dokumen, Album & Galeri
 
-Aplikasi manajemen dokumen, album, dan galeri per user:
+Aplikasi manajemen dokumen, album, dan galeri berbasis role (superadmin / admin / user):
 
 - **Backend** — Rust, Actix Web, MySQL (sqlx), autentikasi JWT + hashing password Argon2, upload file (multipart) disajikan dari `/uploads`
 - **Frontend** — Next.js (App Router, TypeScript) dengan **Bootstrap 5** + Bootstrap Icons, axios, zustand (auth store persisten)
 
-Setiap user hanya bisa mengakses dokumen, album, dan fotonya sendiri.
+Akses dibatasi berdasarkan role: user biasa hanya mengakses datanya sendiri,
+admin bisa melihat data semua user, superadmin mengelola semuanya.
 Dashboard setelah login menampilkan menu berupa card (Dokumen, Album, Galeri)
 lengkap dengan jumlah isi masing-masing dari endpoint `/api/stats`.
+
+## Tipe File yang Didukung (Dokumen)
+
+- Dokumen & kantor: `.pdf .doc .docx .xls .xlsx .csv .ppt .pptx .txt .rtf .md .odt .ods .odp`
+- Gambar: `.jpg .jpeg .png .tif .tiff .bmp .gif .webp` (galeri/foto hanya menerima gambar)
+- Arsip & data: `.zip .rar .7z .json .xml .html`
+- Media: `.mp3 .wav .mp4 .mov .avi`
+
+Setiap dokumen otomatis berkategori (document/image/archive/data/audio/video) dan
+bisa difilter per kategori di halaman Dokumen. Batas ukuran diatur lewat
+`MAX_UPLOAD_MB` di `backend/.env` (default 100 MB).
+
+## Role & Akses
+
+| Role | Akses |
+|---|---|
+| `superadmin` | Semua data semua user, manajemen user (ubah role/hapus), log audit |
+| `admin` | Melihat konten semua user (read-only untuk milik orang lain) |
+| `user` | Hanya data milik sendiri |
+
+**Menjadi superadmin:** user pertama yang mendaftar otomatis menjadi superadmin.
+Alternatifnya, isi `SUPERADMIN_EMAILS` di `backend/.env` — akun dengan email itu
+dipromosikan saat startup & login. Superadmin mengubah role user lain dari halaman
+**Pengguna**; perubahan role berlaku setelah user tersebut login ulang.
+
+## Log Audit
+
+Semua proses upload & penghapusan (dokumen, foto, album) serta perubahan role dan
+penghapusan user dicatat ke tabel `audit_logs` (siapa, kapan, aksi, entitas, detail).
+Superadmin membacanya di halaman **Log Audit** atau endpoint `GET /api/audit-logs`.
 
 ## Struktur
 
@@ -20,6 +51,11 @@ rust-next-app/
 │   │   ├── models.rs   # struct User & DTO request/response
 │   │   ├── auth.rs     # JWT, Argon2, extractor AuthUser
 │   │   ├── handlers.rs # handler /api/health dan /api/auth/*
+│   │   ├── crud.rs     # CRUD dokumen, album, foto + stats
+│   │   ├── content.rs  # struct Document, Album, Photo, Stats
+│   │   ├── files.rs    # whitelist ekstensi file & kategori
+│   │   ├── audit.rs    # pencatatan log audit
+│   │   ├── admin.rs    # manajemen user & log audit (superadmin)
 │   │   └── errors.rs   # AppError -> JSON error response
 │   ├── migrations/     # SQL tabel users (dijalankan otomatis saat start)
 │   └── .env.example
@@ -74,13 +110,17 @@ Endpoint (semua endpoint konten wajib JWT dan hanya mengakses data milik user se
 | GET    | /api/photos?album_id=     | Galeri: semua foto (bisa filter album) |
 | PUT    | /api/photos/{id}          | Ganti judul foto                    |
 | DELETE | /api/photos/{id}          | Hapus foto + file-nya               |
+| GET    | /api/admin/users          | Daftar semua user (superadmin)      |
+| PUT    | /api/admin/users/{id}/role | Ubah role user (superadmin)        |
+| DELETE | /api/admin/users/{id}     | Hapus user + datanya (superadmin)   |
+| GET    | /api/audit-logs           | Log audit upload/delete (superadmin) |
 
 File yang diunggah tersimpan di `backend/uploads/` dan bisa diakses di
 `http://localhost:8080/uploads/<nama-file>`.
 
 Halaman frontend: `/` (landing), `/login`, `/register`, `/dashboard`
 (menu card), `/documents`, `/albums`, `/albums/[id]` (isi album),
-`/gallery` (semua foto).
+`/gallery` (semua foto), `/admin/users` dan `/audit-logs` (khusus superadmin).
 
 Contoh:
 

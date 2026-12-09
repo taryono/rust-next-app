@@ -61,11 +61,28 @@ export default function Navbar() {
                 Galeri
               </Link>
             </li>
+            {user?.role === "superadmin" && (
+              <>
+                <li className="nav-item">
+                  <Link className={linkCls("/admin/users")} href="/admin/users">
+                    Pengguna
+                  </Link>
+                </li>
+                <li className="nav-item">
+                  <Link className={linkCls("/audit-logs")} href="/audit-logs">
+                    Log Audit
+                  </Link>
+                </li>
+              </>
+            )}
           </ul>
           <div className="d-flex align-items-center gap-3">
             <span className="text-light small">
               <i className="bi bi-person-circle me-1"></i>
               {user?.name}
+              {user?.role && user.role !== "user" && (
+                <span className="badge bg-warning text-dark ms-2">{user.role}</span>
+              )}
             </span>
             <button className="btn btn-outline-light btn-sm" onClick={onLogout}>
               <i className="bi bi-box-arrow-right me-1"></i>Keluar

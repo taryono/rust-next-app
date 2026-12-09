@@ -73,6 +73,37 @@ function DashboardContent() {
         ))}
       </div>
 
+      {user?.role === "superadmin" && (
+        <div className="row g-4 mt-1">
+          <div className="col-md-6">
+            <Link href="/admin/users" className="card card-menu h-100">
+              <div className="card-body d-flex align-items-center gap-3">
+                <i className="bi bi-people display-5 text-warning"></i>
+                <div>
+                  <div className="fw-semibold">Manajemen Pengguna</div>
+                  <div className="text-muted small">
+                    Lihat semua user, ubah role, dan hapus akun.
+                  </div>
+                </div>
+              </div>
+            </Link>
+          </div>
+          <div className="col-md-6">
+            <Link href="/audit-logs" className="card card-menu h-100">
+              <div className="card-body d-flex align-items-center gap-3">
+                <i className="bi bi-journal-text display-5 text-info"></i>
+                <div>
+                  <div className="fw-semibold">Log Audit</div>
+                  <div className="text-muted small">
+                    Riwayat upload &amp; penghapusan dokumen untuk audit.
+                  </div>
+                </div>
+              </div>
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div className="card mt-4">
         <div className="card-body d-flex flex-wrap align-items-center gap-3">
           <i className="bi bi-person-circle display-6 text-secondary"></i>
@@ -83,6 +114,9 @@ function DashboardContent() {
               {user ? new Date(user.created_at).toLocaleDateString("id-ID") : "-"}
             </div>
           </div>
+          {user?.role && user.role !== "user" ? (
+            <span className="badge bg-warning text-dark">{user.role}</span>
+          ) : null}
           <span className="badge bg-success">Akun aktif</span>
         </div>
       </div>

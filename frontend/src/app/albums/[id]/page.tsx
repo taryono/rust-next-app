@@ -9,6 +9,7 @@ import {
   createPhoto,
   deletePhoto,
   getAlbum,
+  IMAGE_ACCEPT,
   listPhotos,
   updatePhoto,
   type Album,
@@ -117,7 +118,7 @@ function AlbumDetailContent({ id }: { id: string }) {
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/*"
+                accept={IMAGE_ACCEPT}
                 className="form-control"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 required

@@ -1,8 +1,11 @@
+mod admin;
+mod audit;
 mod auth;
 mod config;
 mod content;
 mod crud;
 mod errors;
+mod files;
 mod handlers;
 mod models;
 
@@ -11,6 +14,29 @@ use actix_web::{web, App, HttpServer};
 use sqlx::mysql::MySqlPoolOptions;
 
 use config::Config;
+
+async fn add_column_if_missing(
+    pool: &sqlx::MySqlPool,
+    table: &str,
+    column: &str,
+    alter_sql: &str,
+) {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS \
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+    )
+    .bind(table)
+    .bind(column)
+    .fetch_one(pool)
+    .await
+    .unwrap_or(1);
+    if count == 0 {
+        sqlx::raw_sql(alter_sql)
+            .execute(pool)
+            .await
+            .unwrap_or_else(|e| panic!("Gagal menambah kolom {table}.{column}: {e}"));
+    }
+}
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -36,6 +62,34 @@ async fn main() -> std::io::Result<()> {
         .execute(&pool)
         .await
         .expect("Gagal menjalankan migrasi documents/albums/photos");
+    sqlx::raw_sql(include_str!("../migrations/003_create_audit_logs.sql"))
+        .execute(&pool)
+        .await
+        .expect("Gagal menjalankan migrasi audit_logs");
+
+    // Kolom tambahan (idempoten — dicek dulu lewat information_schema)
+    add_column_if_missing(
+        &pool,
+        "users",
+        "role",
+        "ALTER TABLE users ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'user'",
+    )
+    .await;
+    add_column_if_missing(
+        &pool,
+        "documents",
+        "category",
+        "ALTER TABLE documents ADD COLUMN category VARCHAR(30) NOT NULL DEFAULT 'document'",
+    )
+    .await;
+
+    // Promosikan email di SUPERADMIN_EMAILS menjadi superadmin saat startup.
+    for email in &config.superadmin_emails {
+        let _ = sqlx::query("UPDATE users SET role = 'superadmin' WHERE email = ?")
+            .bind(email)
+            .execute(&pool)
+            .await;
+    }
 
     // Folder untuk file yang diunggah user (dokumen & foto)
     std::fs::create_dir_all(crud::UPLOAD_DIR).expect("Gagal membuat folder uploads");
@@ -63,7 +117,8 @@ async fn main() -> std::io::Result<()> {
             .service(
                 web::scope("/api")
                     .configure(handlers::routes)
-                    .configure(crud::routes),
+                    .configure(crud::routes)
+                    .configure(admin::routes),
             )
             // File unggahan disajikan statis di /uploads/*
             .service(actix_files::Files::new("/uploads", crud::UPLOAD_DIR))

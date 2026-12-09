@@ -92,6 +92,7 @@ function GalleryContent() {
                   <div className="text-muted small">
                     <i className="bi bi-folder me-1"></i>
                     {p.album_name}
+                    {p.owner_name ? ` · ${p.owner_name}` : ""}
                   </div>
                 </div>
                 <div className="card-footer d-flex gap-1 py-2">

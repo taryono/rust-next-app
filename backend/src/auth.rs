@@ -35,15 +35,22 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
 pub struct Claims {
     pub sub: String, // user id
     pub email: String,
+    pub role: String,
     pub exp: usize,
     pub iat: usize,
 }
 
-pub fn create_token(config: &Config, user_id: &str, email: &str) -> Result<String, AppError> {
+pub fn create_token(
+    config: &Config,
+    user_id: &str,
+    email: &str,
+    role: &str,
+) -> Result<String, AppError> {
     let now = Utc::now();
     let claims = Claims {
         sub: user_id.to_string(),
         email: email.to_string(),
+        role: role.to_string(),
         iat: now.timestamp() as usize,
         exp: (now + Duration::hours(config.jwt_expires_hours)).timestamp() as usize,
     };
@@ -72,6 +79,24 @@ pub fn decode_token(config: &Config, token: &str) -> Result<Claims, AppError> {
 pub struct AuthUser {
     pub id: String,
     pub email: String,
+    pub role: String,
+}
+
+impl AuthUser {
+    pub fn is_superadmin(&self) -> bool {
+        self.role == crate::models::ROLE_SUPERADMIN
+    }
+    /// admin & superadmin boleh melihat konten semua user (read-only untuk admin).
+    pub fn can_view_all(&self) -> bool {
+        matches!(
+            self.role.as_str(),
+            crate::models::ROLE_SUPERADMIN | crate::models::ROLE_ADMIN
+        )
+    }
+    /// Boleh mengubah/menghapus konten ini? Hanya pemilik atau superadmin.
+    pub fn can_modify(&self, owner_id: &str) -> bool {
+        self.id == owner_id || self.is_superadmin()
+    }
 }
 
 impl FromRequest for AuthUser {
@@ -94,7 +119,8 @@ impl FromRequest for AuthUser {
             let claims = decode_token(config, token)?;
             Ok(AuthUser {
                 id: claims.sub.clone(),
-                email: claims.email,
+                email: claims.email.clone(),
+                role: claims.role.clone(),
             })
         })();
         ready(result)

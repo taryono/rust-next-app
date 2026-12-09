@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import { fileUrl } from "@/lib/api";
+import { useAuthStore } from "@/store/auth";
 import {
   apiError,
+  CATEGORIES,
+  categoryIcon,
   createDocument,
   deleteDocument,
+  DOCUMENT_ACCEPT,
   formatBytes,
   listDocuments,
   updateDocument,
@@ -14,8 +18,11 @@ import {
 } from "@/lib/services";
 
 function DocumentsContent() {
+  const currentUser = useAuthStore((s) => s.user);
+  const showOwner = currentUser?.role === "admin" || currentUser?.role === "superadmin";
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -24,9 +31,9 @@ function DocumentsContent() {
   const [editing, setEditing] = useState<DocumentItem | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async (q = "") => {
+  const load = useCallback(async (q = "", cat = "") => {
     try {
-      setDocs(await listDocuments(q));
+      setDocs(await listDocuments(q, cat));
     } catch (e) {
       setError(apiError(e));
     }
@@ -54,7 +61,7 @@ function DocumentsContent() {
       setDescription("");
       setFile(null);
       if (fileRef.current) fileRef.current.value = "";
-      await load(search);
+      await load(search, category);
     } catch (e) {
       setError(apiError(e));
     } finally {
@@ -66,7 +73,7 @@ function DocumentsContent() {
     if (!confirm(`Hapus dokumen "${doc.title}"?`)) return;
     try {
       await deleteDocument(doc.id);
-      await load(search);
+      await load(search, category);
     } catch (e) {
       setError(apiError(e));
     }
@@ -78,7 +85,7 @@ function DocumentsContent() {
     try {
       await updateDocument(editing.id, editing.title, editing.description ?? "");
       setEditing(null);
-      await load(search);
+      await load(search, category);
     } catch (e) {
       setError(apiError(e));
     }
@@ -125,9 +132,13 @@ function DocumentsContent() {
                 ref={fileRef}
                 type="file"
                 className="form-control"
+                accept={DOCUMENT_ACCEPT}
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 required
               />
+              <div className="form-text">
+                PDF, Office, OpenDocument, gambar, arsip, data, audio &amp; video. Maks 100 MB.
+              </div>
             </div>
             <div className="col-md-1 d-flex align-items-end">
               <button className="btn btn-primary w-100" disabled={busy}>
@@ -152,9 +163,26 @@ function DocumentsContent() {
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            load(e.target.value);
+            load(e.target.value, category);
           }}
         />
+      </div>
+
+      <div className="btn-group mb-3 flex-wrap" role="group" aria-label="Filter kategori">
+        {CATEGORIES.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            className={`btn btn-sm ${category === c.value ? "btn-primary" : "btn-outline-primary"}`}
+            onClick={() => {
+              setCategory(c.value);
+              load(search, c.value);
+            }}
+          >
+            <i className={`bi ${c.icon} me-1`}></i>
+            {c.label}
+          </button>
+        ))}
       </div>
 
       {editing && (
@@ -198,6 +226,7 @@ function DocumentsContent() {
               <tr>
                 <th>Judul</th>
                 <th>File</th>
+                {showOwner && <th>Pemilik</th>}
                 <th>Ukuran</th>
                 <th>Diunggah</th>
                 <th className="text-end">Aksi</th>
@@ -206,7 +235,7 @@ function DocumentsContent() {
             <tbody>
               {docs.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="text-center text-muted py-4">
+                  <td colSpan={showOwner ? 6 : 5} className="text-center text-muted py-4">
                     Belum ada dokumen. Unggah dokumen pertamamu di atas.
                   </td>
                 </tr>
@@ -214,10 +243,14 @@ function DocumentsContent() {
               {docs.map((d) => (
                 <tr key={d.id}>
                   <td>
-                    <div className="fw-semibold">{d.title}</div>
+                    <div className="fw-semibold">
+                      <i className={`bi ${categoryIcon(d.category)} me-2 text-primary`}></i>
+                      {d.title}
+                    </div>
                     {d.description && <div className="text-muted small">{d.description}</div>}
                   </td>
                   <td>{d.file_name}</td>
+                  {showOwner && <td>{d.owner_name ?? "-"}</td>}
                   <td>{formatBytes(d.file_size)}</td>
                   <td>{new Date(d.created_at).toLocaleDateString("id-ID")}</td>
                   <td className="text-end">

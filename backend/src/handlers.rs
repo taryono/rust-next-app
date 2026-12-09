@@ -31,24 +31,41 @@ pub async fn register(
         return Err(AppError::Conflict("Email sudah terdaftar".into()));
     }
 
+    // Role: user pertama yang mendaftar menjadi superadmin; email yang
+    // tercantum di SUPERADMIN_EMAILS juga otomatis menjadi superadmin.
+    let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(pool.as_ref())
+        .await?;
+    let role = if total_users == 0
+        || config
+            .superadmin_emails
+            .contains(&body.email.to_lowercase())
+    {
+        crate::models::ROLE_SUPERADMIN.to_string()
+    } else {
+        crate::models::ROLE_USER.to_string()
+    };
+
     let user = User {
         id: Uuid::new_v4().to_string(),
         name: body.name.clone(),
         email: body.email.clone(),
         password_hash: hash_password(&body.password)?,
+        role,
         created_at: chrono::Utc::now().naive_utc(),
         updated_at: chrono::Utc::now().naive_utc(),
     };
 
-    sqlx::query("INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)")
         .bind(&user.id)
         .bind(&user.name)
         .bind(&user.email)
         .bind(&user.password_hash)
+        .bind(&user.role)
         .execute(pool.as_ref())
         .await?;
 
-    let token = create_token(&config, &user.id, &user.email)?;
+    let token = create_token(&config, &user.id, &user.email, &user.role)?;
     Ok(HttpResponse::Created().json(AuthResponse {
         token,
         user: UserResponse::from(&user),
@@ -68,13 +85,26 @@ pub async fn login(
         .fetch_optional(pool.as_ref())
         .await?;
 
-    let user = match user {
+    let mut user = match user {
         Some(u) if verify_password(&body.password, &u.password_hash) => u,
         // Pesan disamakan untuk email tidak ditemukan & password salah.
         _ => return Err(AppError::Unauthorized("Email atau password salah".into())),
     };
 
-    let token = create_token(&config, &user.id, &user.email)?;
+    // Promosi otomatis untuk email di SUPERADMIN_EMAILS (mis. akun lama
+    // yang dibuat sebelum fitur role ada).
+    if user.role != crate::models::ROLE_SUPERADMIN
+        && config.superadmin_emails.contains(&user.email.to_lowercase())
+    {
+        sqlx::query("UPDATE users SET role = ? WHERE id = ?")
+            .bind(crate::models::ROLE_SUPERADMIN)
+            .bind(&user.id)
+            .execute(pool.as_ref())
+            .await?;
+        user.role = crate::models::ROLE_SUPERADMIN.to_string();
+    }
+
+    let token = create_token(&config, &user.id, &user.email, &user.role)?;
     Ok(HttpResponse::Ok().json(AuthResponse {
         token,
         user: UserResponse::from(&user),

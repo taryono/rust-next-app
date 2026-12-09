@@ -3,12 +3,21 @@ use serde::Serialize;
 use sqlx::FromRow;
 use validator::Validate;
 
+pub const ROLE_SUPERADMIN: &str = "superadmin";
+pub const ROLE_ADMIN: &str = "admin";
+pub const ROLE_USER: &str = "user";
+
+pub fn is_valid_role(role: &str) -> bool {
+    matches!(role, ROLE_SUPERADMIN | ROLE_ADMIN | ROLE_USER)
+}
+
 #[derive(Debug, Clone, FromRow)]
 pub struct User {
     pub id: String,
     pub name: String,
     pub email: String,
     pub password_hash: String,
+    pub role: String,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
 }
@@ -19,6 +28,7 @@ pub struct UserResponse {
     pub id: String,
     pub name: String,
     pub email: String,
+    pub role: String,
     pub created_at: NaiveDateTime,
 }
 
@@ -28,6 +38,7 @@ impl From<&User> for UserResponse {
             id: u.id.clone(),
             name: u.name.clone(),
             email: u.email.clone(),
+            role: u.role.clone(),
             created_at: u.created_at,
         }
     }

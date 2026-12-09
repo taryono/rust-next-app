@@ -3,11 +3,13 @@ import api from "./api";
 export interface DocumentItem {
   id: string;
   user_id: string;
+  owner_name: string | null;
   title: string;
   description: string | null;
   file_name: string;
   file_path: string;
   file_type: string;
+  category: string;
   file_size: number;
   created_at: string;
   updated_at: string;
@@ -16,6 +18,7 @@ export interface DocumentItem {
 export interface Album {
   id: string;
   user_id: string;
+  owner_name: string | null;
   name: string;
   description: string | null;
   photo_count: number;
@@ -28,12 +31,33 @@ export interface Photo {
   album_id: string;
   album_name?: string;
   user_id: string;
+  owner_name: string | null;
   title: string;
   file_name: string;
   file_path: string;
   file_size: number;
   created_at: string;
   updated_at: string;
+}
+
+/** Ekstensi yang diterima untuk unggahan dokumen (sinkron dengan backend). */
+export const DOCUMENT_ACCEPT =
+  ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.rtf,.md,.odt,.ods,.odp,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.gif,.webp,.zip,.rar,.7z,.json,.xml,.html,.mp3,.wav,.mp4,.mov,.avi";
+
+export const IMAGE_ACCEPT = ".jpg,.jpeg,.png,.tif,.tiff,.bmp,.gif,.webp";
+
+export const CATEGORIES: { value: string; label: string; icon: string }[] = [
+  { value: "", label: "Semua", icon: "bi-grid" },
+  { value: "document", label: "Dokumen", icon: "bi-file-earmark-text" },
+  { value: "image", label: "Gambar", icon: "bi-file-image" },
+  { value: "archive", label: "Arsip", icon: "bi-file-zip" },
+  { value: "data", label: "Data", icon: "bi-file-code" },
+  { value: "audio", label: "Audio", icon: "bi-file-music" },
+  { value: "video", label: "Video", icon: "bi-file-play" },
+];
+
+export function categoryIcon(category: string): string {
+  return CATEGORIES.find((c) => c.value === category)?.icon ?? "bi-file-earmark";
 }
 
 export interface Stats {
@@ -60,8 +84,10 @@ export function apiError(error: unknown): string {
 export const getStats = () => api.get<Stats>("/stats").then((r) => r.data);
 
 // ---------- Documents ----------
-export const listDocuments = (search = "") =>
-  api.get<DocumentItem[]>("/documents", { params: { search } }).then((r) => r.data);
+export const listDocuments = (search = "", category = "") =>
+  api
+    .get<DocumentItem[]>("/documents", { params: { search, category } })
+    .then((r) => r.data);
 
 export const createDocument = (form: FormData) =>
   api
@@ -106,3 +132,37 @@ export const updatePhoto = (id: string, title: string) =>
   api.put<Photo>(`/photos/${id}`, { title }).then((r) => r.data);
 
 export const deletePhoto = (id: string) => api.delete(`/photos/${id}`);
+
+// ---------- Admin: manajemen user (superadmin) ----------
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  created_at: string;
+}
+
+export const listUsers = () => api.get<AdminUser[]>("/admin/users").then((r) => r.data);
+
+export const setUserRole = (id: string, role: string) =>
+  api.put<AdminUser>(`/admin/users/${id}/role`, { role }).then((r) => r.data);
+
+export const deleteUser = (id: string) => api.delete(`/admin/users/${id}`);
+
+// ---------- Log audit (superadmin) ----------
+export interface AuditLog {
+  id: string;
+  user_id: string | null;
+  user_email: string;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  entity_name: string;
+  details: string | null;
+  created_at: string;
+}
+
+export const listAuditLogs = (action = "", limit = 200) =>
+  api
+    .get<AuditLog[]>("/audit-logs", { params: { action, limit } })
+    .then((r) => r.data);

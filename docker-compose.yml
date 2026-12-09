@@ -3,6 +3,7 @@ services:
     image: mysql:8.0
     container_name: rust_api_mysql
     restart: unless-stopped
+    command: --default-time-zone=+07:00
     environment:
       MYSQL_ROOT_PASSWORD: password
       MYSQL_DATABASE: rust_api_db

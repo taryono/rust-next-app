@@ -6,6 +6,10 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub frontend_url: String,
+    /// Email yang otomatis dipromosikan menjadi superadmin (pisahkan dengan koma).
+    pub superadmin_emails: Vec<String>,
+    /// Batas ukuran file unggahan dalam MB.
+    pub max_upload_mb: i64,
 }
 
 impl Config {
@@ -26,6 +30,16 @@ impl Config {
                 .unwrap_or(8080),
             frontend_url: std::env::var("FRONTEND_URL")
                 .unwrap_or_else(|_| "http://localhost:3000".to_string()),
+            superadmin_emails: std::env::var("SUPERADMIN_EMAILS")
+                .unwrap_or_default()
+                .split(',')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            max_upload_mb: std::env::var("MAX_UPLOAD_MB")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(100),
         }
     }
 }

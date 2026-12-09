@@ -2,10 +2,13 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import api from "@/lib/api";
 
+export type Role = "superadmin" | "admin" | "user";
+
 export interface User {
   id: string;
   name: string;
   email: string;
+  role: Role;
   created_at: string;
 }
 
