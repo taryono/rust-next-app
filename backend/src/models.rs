@@ -1,0 +1,58 @@
+use chrono::NaiveDateTime;
+use serde::Serialize;
+use sqlx::FromRow;
+use validator::Validate;
+
+#[derive(Debug, Clone, FromRow)]
+pub struct User {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub password_hash: String,
+    pub created_at: NaiveDateTime,
+    pub updated_at: NaiveDateTime,
+}
+
+/// Representasi user yang aman dikirim ke client (tanpa password_hash).
+#[derive(Debug, Serialize)]
+pub struct UserResponse {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub created_at: NaiveDateTime,
+}
+
+impl From<&User> for UserResponse {
+    fn from(u: &User) -> Self {
+        Self {
+            id: u.id.clone(),
+            name: u.name.clone(),
+            email: u.email.clone(),
+            created_at: u.created_at,
+        }
+    }
+}
+
+#[derive(Debug, serde::Deserialize, Validate)]
+pub struct RegisterRequest {
+    #[validate(length(min = 2, message = "Nama minimal 2 karakter"))]
+    pub name: String,
+    #[validate(email(message = "Format email tidak valid"))]
+    pub email: String,
+    #[validate(length(min = 8, message = "Password minimal 8 karakter"))]
+    pub password: String,
+}
+
+#[derive(Debug, serde::Deserialize, Validate)]
+pub struct LoginRequest {
+    #[validate(email(message = "Format email tidak valid"))]
+    pub email: String,
+    #[validate(length(min = 1, message = "Password wajib diisi"))]
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AuthResponse {
+    pub token: String,
+    pub user: UserResponse,
+}
